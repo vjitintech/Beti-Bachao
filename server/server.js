@@ -96,6 +96,23 @@ export function createServer(opts = {}) {
     EVIDENCE: (n) => ({ title: '🎙️ SOS evidence received', body: `A ${n.meta?.durationSec || 15}-second ${n.meta?.kind || 'audio'} recording was added to an SOS. Open the operations console.`, url: '#/ops', tag: 'evidence-' + n.incidentId }),
     TRIP_OVERDUE: (n) => ({ title: '⏰ Have you reached safely?', body: `Tap "I'm safe" — otherwise SOS starts automatically in ${Math.round((n.meta?.seconds || 120) / 60)} minutes.`, url: '#/trip', tag: 'trip', urgent: true }),
     TRIP_ENDED: (n) => ({ title: n.meta?.status === 'ARRIVED' ? '💚 Reached safely' : 'Trip ended', body: n.meta?.status === 'ARRIVED' ? 'Your contacts have been told you arrived.' : 'Live sharing has stopped.', url: '#/trip', tag: 'trip' }),
+    KHOJ_REVIEW: (n) => ({ title: '🔎 Missing child reported — review now', body: `Khoj ${n.meta?.ref}: a ${n.meta?.age}-year-old is missing. Approve or reject within 3 minutes.`, url: `#/khoj/${n.meta?.caseId}`, tag: 'khoj-' + n.meta?.caseId, urgent: true }),
+    KHOJ_REVIEW_OVERDUE: (n) => ({ title: '⏰ Missing-child report still waiting', body: `Khoj ${n.meta?.ref} has waited ${n.meta?.minutes} min for review. Open it now.`, url: `#/khoj/${n.meta?.caseId}`, tag: 'khoj-' + n.meta?.caseId, urgent: true }),
+    KHOJ_ALERT: (n) => ({ title: '🔎 Missing child near you', body: `A ${n.meta?.age}-year-old ${n.meta?.gender === 'boy' ? 'boy' : n.meta?.gender === 'girl' ? 'girl' : 'child'} was last seen ${n.meta?.distanceKm} km from you. Open Khoj to see the photo. Never approach — report.`, url: `#/khoj/${n.meta?.caseId}`, tag: 'khoj-' + n.meta?.caseId, urgent: true }),
+    KHOJ_WATCH: (n) => ({ title: '👀 Missing child seen near you', body: `Khoj ${n.meta?.ref}: a confirmed sighting is close to you. Watch out and report — never approach.`, url: `#/khoj/${n.meta?.caseId}`, tag: 'khoj-' + n.meta?.caseId, urgent: true }),
+    KHOJ_SIGHTING_NEW: (n) => ({ title: '📍 New sighting — check it', body: `Khoj ${n.meta?.ref}: a volunteer reported a ${n.meta?.kind === 'VEHICLE' ? 'vehicle' : 'child'} sighting. Confirm or dismiss.`, url: `#/khoj/${n.meta?.caseId}`, tag: 'khoj-s-' + n.meta?.caseId, urgent: true }),
+    KHOJ_SIGHTING: (n) => ({ title: '🚓 Confirmed sighting of a missing child', body: `Khoj ${n.meta?.ref}: open the police view for the exact location.`, url: `#/khoj/${n.meta?.caseId}`, tag: 'khoj-' + n.meta?.caseId, urgent: true }),
+    KHOJ_POLICE: (n) => ({ title: '🔎 Missing child — new case', body: `Khoj ${n.meta?.ref}: ${n.meta?.age}-year-old missing in your area. Volunteers are searching.`, url: `#/khoj/${n.meta?.caseId}`, tag: 'khoj-' + n.meta?.caseId }),
+    KHOJ_ACTIVE: (n) => ({ title: '🔎 The search has started', body: `${n.meta?.volunteers || 'Nearby'} verified volunteers are looking. Keep your phone with you. Call 112 / 1098 for anything urgent.`, url: `#/khoj/${n.meta?.caseId}`, tag: 'khoj-' + n.meta?.caseId }),
+    KHOJ_REJECTED: (n) => ({ title: 'Khoj report not approved', body: 'Open the app for details. If your child is missing, call 112 or 1098 now.', url: `#/khoj/${n.meta?.caseId}`, tag: 'khoj-' + n.meta?.caseId }),
+    KHOJ_SIGHTED: (n) => ({ title: '📍 Your child may have been seen', body: 'A sighting was confirmed and the police have the location. Stay by your phone.', url: `#/khoj/${n.meta?.caseId}`, tag: 'khoj-' + n.meta?.caseId, urgent: true }),
+    KHOJ_RECOVERED: (n) => ({ title: '💚 Your child is safe with the police', body: 'Police or Childline will contact you for the handover. Confirm in the app once your child is with you.', url: `#/khoj/${n.meta?.caseId}`, tag: 'khoj-' + n.meta?.caseId, urgent: true }),
+    KHOJ_FOUND_CONFIRM: (n) => ({ title: '💚 Parent confirmed the reunion', body: `Khoj ${n.meta?.ref}: check the photo and close the case.`, url: `#/khoj/${n.meta?.caseId}`, tag: 'khoj-' + n.meta?.caseId }),
+    KHOJ_FIR_NEEDED: (n) => (n.meta?.staff ? { title: '⏸️ Khoj alerts paused — no FIR', body: `Khoj ${n.meta?.ref}: confirm police involvement to resume.`, url: `#/khoj/${n.meta?.caseId}`, tag: 'khoj-' + n.meta?.caseId } : { title: '⏸️ Add the police FIR number', body: 'Volunteer alerts are paused until the FIR number is added. The police must register it immediately (Supreme Court order).', url: `#/khoj/${n.meta?.caseId}`, tag: 'khoj-' + n.meta?.caseId, urgent: true }),
+    KHOJ_STALE: (n) => ({ title: '🔎 No news on a missing child', body: `Khoj ${n.meta?.ref}: nothing new for ${n.meta?.hours} h. Call the family and the police station.`, url: `#/khoj/${n.meta?.caseId}`, tag: 'khoj-' + n.meta?.caseId }),
+    KHOJ_STILL_SEARCHING: (n) => ({ title: '🔎 We are still searching', body: `${n.meta?.volunteers} volunteers within ${n.meta?.radiusKm} km have the alert. Call 112 / 1098 with any news.`, url: `#/khoj/${n.meta?.caseId}`, tag: 'khoj-' + n.meta?.caseId }),
+    KHOJ_STAND_DOWN: (n) => ({ title: n.meta?.found ? '💚 The child is safe — thank you' : 'Khoj search ended', body: n.meta?.found ? 'You can stand down. Thank you for looking.' : 'You can stand down.', url: '#/volunteer', tag: 'khoj-' + n.meta?.caseId }),
+    KHOJ_CLOSED: (n) => ({ title: 'Khoj case closed', body: n.meta?.outcome === 'SAFE_UNDISCLOSED' ? 'Your child is safe. The police can tell you more.' : 'Open the app for details.', url: `#/khoj/${n.meta?.caseId}`, tag: 'khoj-' + n.meta?.caseId }),
     ESCALATION: (n) => ({ title: '🚩 SOS needs an operator', body: `Escalation: ${String(n.meta?.type || '').replace(/_/g, ' ').toLowerCase()}. Open the operations console.`, url: '#/ops', tag: 'ops-' + n.incidentId, urgent: true }),
   };
   function queuePush(n) {
@@ -220,6 +237,32 @@ export function createServer(opts = {}) {
         store.markDirty(); broadcast();
       });
     }
+    // 1d) Khoj: the police station nearest the last-seen point gets the case at once;
+    //     each confirmed sighting goes to the station nearest the sighting.
+    for (const c of store.db.missing || []) {
+      if (['REJECTED', 'CLOSED'].includes(c.status) || c.purgedAt) continue;
+      const when = (iso) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', day: '2-digit', month: 'short' });
+      const base = { child: c.childName, age: c.age, ref: c.ref, phone: c.reporterPhone || 'see app' };
+      if (c.police.station && !c.police.smsAt) {
+        c.police.smsAt = new Date().toISOString(); store.markDirty();
+        const vars = { ...base, place: (c.lastSeen.label || 'the marked spot').slice(0, 40), time: when(c.lastSeenAt), link: mapsLink(c.lastSeen) };
+        if (!sms) { c.police.status = 'NO_GATEWAY'; continue; }
+        Promise.all([c.police.station.phone, c.police.station.phone2].filter(Boolean).map((ph) => sms.send(ph, 'MISSING', vars))).then((rs) => {
+          c.police.status = rs.some((r) => r.ok) ? 'SMS_SENT' : 'SMS_FAILED'; store.markDirty();
+          engine.audit('system', 'KHOJ_POLICE_' + c.police.status, 'missing_case', c.id, rs.find((r) => !r.ok)?.error || null);
+        });
+      }
+      for (const j of c.police.sightingSms || []) {
+        if (j.at) continue;
+        j.at = new Date().toISOString(); store.markDirty();
+        const sg = c.sightings.find((x) => x.id === j.sightingId);
+        const stn = sg && engine.nearestStations(sg, 1)[0];
+        if (!sms || !stn || stn.distanceKm > 50) { j.status = !sms ? 'NO_GATEWAY' : 'NO_STATION'; continue; }
+        j.station = stn.name;
+        const extra = [sg.vehicle ? `Vehicle ${sg.vehicle}.` : '', sg.heading ? `Heading ${sg.heading}.` : ''].join(' ').trim() || 'Volunteers are watching, not approaching.';
+        Promise.all([stn.phone, stn.phone2].filter(Boolean).map((ph) => sms.send(ph, 'SIGHTING', { ...base, time: when(sg.at), extra, link: mapsLink(sg) }))).then((rs) => { j.status = rs.some((r) => r.ok) ? 'SENT' : 'FAILED'; store.markDirty(); });
+      }
+    }
     // 1c) Track my travel: SMS the live link to her contacts at start, "reached safely" at the end.
     if (sms) for (const t of store.db.trips || []) {
       const u = engine.user(t.userId);
@@ -266,7 +309,7 @@ export function createServer(opts = {}) {
       }
     }
     // 4) Daily automatic backup.
-    if (now - lastPurge > 3600e3) { lastPurge = now; for (const k of engine.expiredEvidence()) media.del(k); store.markDirty(); }
+    if (now - lastPurge > 3600e3) { lastPurge = now; for (const k of engine.expiredEvidence()) media.del(k); for (const k of engine.khojExpired()) media.del(k); store.markDirty(); }
     if (backups && backups.due()) { try { const f = backups.run(store.db); engine.audit('system', 'BACKUP_CREATED', 'system', f); } catch (e) { console.error('[backup]', e.message); } }
   }
 
@@ -411,7 +454,7 @@ export function createServer(opts = {}) {
   route('GET', '/app/latest', async () => ({ android: await latestAndroid(), download: APK_DOWNLOAD }), { auth: false });
   // Street-map tiles for the live map (OpenStreetMap by default; any {z}/{x}/{y} provider via MAP_TILE_URL).
   const MAP_TILES = { url: env.MAP_TILE_URL || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', attribution: env.MAP_TILE_ATTRIBUTION || '© OpenStreetMap contributors' };
-  route('GET', '/public-config', () => ({ setupNeeded: !store.db.users.some((u) => u.role === 'admin'), demo: false, mfaRequired: MFA_REQUIRED, countries: COUNTRIES, defaultCountry: engine.cfg.countryCode, simulatedLabel: SIMULATED_LABEL, radiusStagesKm: engine.cfg.radiusStagesKm, policeAutoConnectSec: engine.cfg.policeAutoConnectSec, policeMaxKm: engine.cfg.policeMaxKm, contactsWaitingSec: engine.cfg.contactsWaitingSec, map: MAP_TILES, vapidPublicKey: store.db.vapid.publicKey, features: { appPush: !!(fcm || apns), iosPush: !!(apns || fcm), policeCall: !!voice, sms: !!sms, smsReset: !!sms, roadEta: !!routing, ai: !!ai } }), { auth: false });
+  route('GET', '/public-config', () => ({ setupNeeded: !store.db.users.some((u) => u.role === 'admin'), demo: false, mfaRequired: MFA_REQUIRED, countries: COUNTRIES, defaultCountry: engine.cfg.countryCode, simulatedLabel: SIMULATED_LABEL, radiusStagesKm: engine.cfg.radiusStagesKm, policeAutoConnectSec: engine.cfg.policeAutoConnectSec, policeMaxKm: engine.cfg.policeMaxKm, contactsWaitingSec: engine.cfg.contactsWaitingSec, map: MAP_TILES, vapidPublicKey: store.db.vapid.publicKey, features: { appPush: !!(fcm || apns), iosPush: !!(apns || fcm), policeCall: !!voice, sms: !!sms, smsReset: !!sms, roadEta: !!routing, ai: !!ai, khoj: true, khojOtp: !!sms, khojAiMatch: !!(ai && env.AI_VISION_MODEL) } }), { auth: false });
 
   route('POST', '/auth/register', async ({ body, res }) => {
     if (!['user', 'volunteer'].includes(body.role)) throw new EngineError(400, 'INVALID_ROLE', 'Only user or volunteer accounts can self-register');
@@ -434,7 +477,7 @@ export function createServer(opts = {}) {
     const okPw = u && u.status === 'ACTIVE' && verifyPassword(body.password || '', u.passwordHash);
     if (!okPw) { lk.push(Date.now()); loginFails.set(email, lk); if (loginFails.size > 5000) loginFails.delete(loginFails.keys().next().value); engine.audit(u?.id || 'anonymous', 'LOGIN_FAILED', 'user', u?.id || 'unknown'); throw new EngineError(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect'); }
     loginFails.delete(email);
-    if (['operator', 'admin'].includes(u.role) && MFA_REQUIRED) {
+    if (['operator', 'admin', 'police'].includes(u.role) && MFA_REQUIRED) {
       if (!u.mfaEnrolled) {
         // First staff sign-in: enrol an authenticator app before any access.
         if (!u.pendingMfaSecret || !body.mfaCode) {
@@ -566,7 +609,7 @@ export function createServer(opts = {}) {
     const freshAfterReset = u.mustChangePassword && actor.session && actor.session.createdAt >= (u.passwordResetAt || 0);
     // 400, not 401: a wrong current password must not look like an expired session (the app would log her out).
     if (!freshAfterReset && !verifyPassword(body.currentPassword || '', u.passwordHash)) throw new EngineError(400, 'WRONG_CURRENT_PASSWORD', 'Current password is incorrect');
-    const min = ['operator', 'admin'].includes(u.role) ? 12 : 10;
+    const min = ['operator', 'admin', 'police'].includes(u.role) ? 12 : 10;
     if (typeof body.newPassword !== 'string' || body.newPassword.length < min) throw new EngineError(400, 'WEAK_PASSWORD', `New password must be at least ${min} characters`);
     u.passwordHash = hashPassword(body.newPassword); u.mustChangePassword = false; u.passwordResetAt = null;
     store.db.sessions = store.db.sessions.filter((x) => x.userId !== u.id || x.tokenHash === actor.session?.tokenHash);
@@ -603,7 +646,7 @@ export function createServer(opts = {}) {
     if (!perAccount('try:' + u.id, 10)) { store.db.otps = store.db.otps.filter((x) => x !== o); throw new EngineError(429, 'RATE_LIMITED', 'Too many attempts. Request a new code in an hour, or ask the admin to reset your password.'); }
     o.tries += 1;
     if (o.tries > 5 || o.hash !== sha256(u.id + String(body.code || ''))) { if (o.tries > 5) store.db.otps = store.db.otps.filter((x) => x !== o); throw new EngineError(400, 'INVALID_CODE', 'Code is wrong or expired'); }
-    const min = ['operator', 'admin'].includes(u.role) ? 12 : 10;
+    const min = ['operator', 'admin', 'police'].includes(u.role) ? 12 : 10;
     if (typeof body.newPassword !== 'string' || body.newPassword.length < min) throw new EngineError(400, 'WEAK_PASSWORD', `New password must be at least ${min} characters`);
     u.passwordHash = hashPassword(body.newPassword); u.mustChangePassword = false;
     store.db.otps = store.db.otps.filter((x) => x !== o);
@@ -654,11 +697,13 @@ export function createServer(opts = {}) {
     const db = store.db;
     let backup = null;
     if (backups) backup = path.basename(backups.run(db));
-    const keep = new Set(db.users.filter((u) => ['admin', 'operator'].includes(u.role)).map((u) => u.id));
+    const keep = new Set(db.users.filter((u) => ['admin', 'operator', 'police'].includes(u.role)).map((u) => u.id));
     const counts = { users: db.users.filter((u) => u.role === 'user').length, volunteers: db.users.filter((u) => u.role === 'volunteer').length, incidents: db.incidents.length, trips: (db.trips || []).length, evidence: (db.evidence || []).length };
     for (const e of db.evidence || []) if (e.storageKey) { try { media.del(e.storageKey); } catch {} }
     db.users = db.users.filter((u) => keep.has(u.id));
-    for (const k of ['volunteers', 'verifications', 'incidents', 'locations', 'assignments', 'responderLocations', 'notifications', 'escalations', 'confirmations', 'transitions', 'abuseReports', 'trips', 'evidence', 'events', 'otps', 'clientErrors', 'audit']) db[k] = [];
+    for (const c of db.missing || []) for (const k of [c.photoKey, c.foundPhotoKey, ...(c.oldPhotoKeys || []), ...(c.sightings || []).map((x) => x.photoKey)]) if (k) { try { media.del(k); } catch {} }
+    counts.missing = (db.missing || []).length;
+    for (const k of ['volunteers', 'verifications', 'incidents', 'locations', 'assignments', 'responderLocations', 'notifications', 'escalations', 'confirmations', 'transitions', 'abuseReports', 'trips', 'evidence', 'events', 'otps', 'clientErrors', 'audit', 'missing', 'khojOtps']) db[k] = [];
     db.eventSeq = 0; lastBroadcastSeq = 0;
     db.sessions = (db.sessions || []).filter((x) => keep.has(x.userId));
     db.devices = (db.devices || []).filter((x) => keep.has(x.userId));
@@ -673,6 +718,78 @@ export function createServer(opts = {}) {
     return engine.createStaff(actor, { displayName: body.displayName, email: body.email, role: body.role, passwordHash: hashPassword(body.password) });
   }, { limit: [30, 3600e3] });
   route('POST', '/admin/staff/:id/status', ({ actor, p, body }) => { const r = engine.setStaffStatus(actor, p.id, body.status); if (body.status !== 'ACTIVE') store.db.sessions = store.db.sessions.filter((x) => x.userId !== p.id); return r; });
+
+  // ---------- Khoj: missing children ----------
+  store.db.missing ||= [];
+  store.db.khojOtps ||= [];
+  const khojPhoto = (ph, required = true) => {
+    if (!ph || !ph.data) { if (required) throw new EngineError(400, 'PHOTO_REQUIRED', 'Add a photo'); return null; }
+    const buf = Buffer.from(String(ph.data).replace(/^data:image\/\w+;base64,/, ''), 'base64');
+    if (buf.length < 500 || buf.length > 3 * 1024 * 1024) throw new EngineError(400, 'INVALID_PHOTO', 'Photo must be under 3 MB');
+    if (!(buf[0] === 0xff && buf[1] === 0xd8) && !(buf[0] === 0x89 && buf[1] === 0x50)) throw new EngineError(400, 'INVALID_PHOTO', 'Use a JPEG or PNG photo');
+    return media.put(buf);
+  };
+  const khojOtpCheck = (actor, code) => {
+    if (!sms) return false; // no SMS gateway: the operator verifies by calling back
+    const u = engine.user(actor.id);
+    if (!u?.phone) throw new EngineError(400, 'PHONE_REQUIRED', 'Add your mobile number in Settings first');
+    const o = store.db.khojOtps.find((x) => x.userId === u.id && Date.now() < x.exp);
+    if (!o) throw new EngineError(400, 'OTP_REQUIRED', 'Send the code to your phone first');
+    o.tries += 1;
+    if (o.tries > 5 || o.hash !== sha256(u.id + String(code || ''))) { if (o.tries > 5) store.db.khojOtps = store.db.khojOtps.filter((x) => x !== o); throw new EngineError(400, 'INVALID_CODE', 'Code is wrong or expired'); }
+    store.db.khojOtps = store.db.khojOtps.filter((x) => x !== o);
+    return true;
+  };
+  route('POST', '/khoj/otp', ({ actor }) => {
+    const u = engine.user(actor.id);
+    if (!sms) return { sent: false, needed: false };
+    if (!u?.phone) throw new EngineError(400, 'PHONE_REQUIRED', 'Add your mobile number in Settings first');
+    const code = String(crypto.randomInt(100000, 1000000));
+    store.db.khojOtps = store.db.khojOtps.filter((x) => x.userId !== u.id && Date.now() < x.exp);
+    store.db.khojOtps.push({ userId: u.id, hash: sha256(u.id + code), exp: Date.now() + 600000, tries: 0 });
+    sms.send(u.phone, 'KHOJ_OTP', { otp: code }).then((r) => { if (!r.ok) engine.audit('system', 'KHOJ_OTP_SMS_FAILED', 'user', u.id, String(r.error || r.status)); });
+    return { sent: true, needed: true, to: '••••' + u.phone.slice(-4) };
+  }, { limit: [6, 3600e3] });
+  route('GET', '/khoj', ({ actor, q }) => engine.khojList(actor, { all: q.get('all') === '1' }));
+  route('POST', '/khoj', ({ actor, body }) => {
+    engine.requireRole(actor, 'user');
+    const phoneVerified = khojOtpCheck(actor, body.otp);
+    const photoKey = khojPhoto(body.photo);
+    try { const r = engine.reportMissing(actor, { ...body, photoKey, phoneVerified }); setImmediate(() => { try { sideJobs(); store.flush(); } catch (e) { console.error('[khoj]', e); } }); return r; } catch (e) { media.del(photoKey); throw e; }
+  }, { maxBody: 4 * 1024 * 1024, limit: [10, 3600e3] });
+  route('GET', '/khoj/:id', ({ actor, p }) => ({ case: engine.khojView(actor, engine.khojCase(p.id)) }));
+  route('PATCH', '/khoj/:id', ({ actor, p, body }) => {
+    const photoKey = khojPhoto(body.photo, false);
+    try { return engine.updateMissing(actor, p.id, { ...body, photoKey }); } catch (e) { if (photoKey) media.del(photoKey); throw e; }
+  }, { maxBody: 4 * 1024 * 1024, limit: [60, 3600e3] });
+  route('POST', '/khoj/:id/cancel', ({ actor, p, body }) => engine.cancelMissing(actor, p.id, body));
+  route('POST', '/khoj/:id/found', ({ actor, p, body }) => {
+    const c = engine.khojCase(p.id);
+    if (c.reporterId !== actor.id) throw new EngineError(403, 'FORBIDDEN');
+    khojOtpCheck(actor, body.otp);
+    const photoKey = khojPhoto(body.photo);
+    try { return engine.confirmFound(actor, p.id, { photoKey }); } catch (e) { media.del(photoKey); throw e; }
+  }, { maxBody: 4 * 1024 * 1024, limit: [10, 3600e3] });
+  route('POST', '/khoj/:id/review', ({ actor, p, body }) => engine.reviewMissing(actor, p.id, body));
+  route('POST', '/khoj/:id/police-confirmed', ({ actor, p, body }) => engine.confirmPoliceInvolved(actor, p.id, body));
+  route('POST', '/khoj/:id/dispatched', ({ actor, p, body }) => engine.policeDispatched(actor, p.id, body));
+  route('POST', '/khoj/:id/recovered', ({ actor, p, body }) => engine.markRecovered(actor, p.id, body));
+  route('POST', '/khoj/:id/close', ({ actor, p, body }) => engine.closeMissing(actor, p.id, body));
+  route('POST', '/khoj/:id/sightings', ({ actor, p, body }) => {
+    const photoKey = khojPhoto(body.photo, false);
+    let r;
+    try { r = engine.addSighting(actor, p.id, { ...body, photoKey }); } catch (e) { if (photoKey) media.del(photoKey); throw e; }
+    const c = engine.khojCase(p.id);
+    if (ai && photoKey && c.photoKey && env.AI_VISION_MODEL) {
+      const a = media.get(c.photoKey), b = media.get(photoKey);
+      ai.photoMatch(a, b).then((m) => { if (m) { engine.setSightingMatch(c.id, r.sighting.id, m); store.markDirty(); } });
+    }
+    return r;
+  }, { maxBody: 4 * 1024 * 1024, limit: [30, 3600e3] });
+  route('POST', '/khoj/:id/sightings/:sid/review', ({ actor, p, body }) => { const r = engine.reviewSighting(actor, p.id, p.sid, body); setImmediate(() => { try { sideJobs(); } catch (e) { console.error('[khoj]', e); } }); return r; });
+  route('GET', '/khoj/:id/photo/:which', ({ actor, p }) => ({ __raw: true, type: 'image/jpeg', body: media.get(engine.khojPhotoKey(actor, p.id, p.which)) }), { limit: [600, 3600e3] });
+  route('GET', '/khoj/:id/sightings/:sid/photo', ({ actor, p }) => ({ __raw: true, type: 'image/jpeg', body: media.get(engine.khojPhotoKey(actor, p.id, 'sighting', p.sid)) }), { limit: [600, 3600e3] });
+  route('PATCH', '/volunteer/khoj-prefs', ({ actor, body }) => engine.setKhojPrefs(actor, body), { limit: [60, 3600e3] });
 
   route('GET', '/volunteer/profile', ({ actor }) => engine.volunteerProfile(actor));
   route('PATCH', '/volunteer/availability', ({ actor, body }) => engine.setAvailability(actor, body), { limit: [120, 600e3] });
@@ -830,7 +947,7 @@ export function createServer(opts = {}) {
     clearTimeout(flushTimer); try { store.flush(); } catch (e) { console.error('[shutdown] save', e.message); }
     if (store.pg) { await store.pg.flush().catch(() => {}); try { store.pg.close(); } catch {} }
   }
-  return { server, store, shutdown, get engine() { return engine; } };
+  return { server, store, shutdown, sms, get engine() { return engine; } };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {

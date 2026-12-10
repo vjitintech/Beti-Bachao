@@ -15,10 +15,11 @@
 //   • escalation adapter is SIMULATED until a real integration is approved
 //   • append-only, hash-chained audit log
 
-import { haversineKm, isValidLatLng, approxPoint, distanceBand, approxEtaMinutes, impliedSpeedKmh, bearingDeg } from './geo.js?v=mwxjyzqb';
-import { DEFAULT_CONFIG, COUNTRIES, validateConfig } from './config.js?v=mwxjyzqb';
-import { protectMethods, duplicateIn, phoneKey } from './protect.js?v=mwxjyzqb';
-import { toE164, dialInfo } from './dial.js?v=mwxjyzqb';
+import { haversineKm, isValidLatLng, approxPoint, distanceBand, approxEtaMinutes, impliedSpeedKmh, bearingDeg } from './geo.js?v=mxh6luyj';
+import { DEFAULT_CONFIG, COUNTRIES, validateConfig } from './config.js?v=mxh6luyj';
+import { protectMethods, duplicateIn, phoneKey } from './protect.js?v=mxh6luyj';
+import { toE164, dialInfo } from './dial.js?v=mxh6luyj';
+import { khojMethods } from './khoj.js?v=mxh6luyj';
 
 export const S = Object.freeze({
   CREATED: 'CREATED',
@@ -125,6 +126,7 @@ export function emptyDb() {
     policeStations: [],
     trips: [],
     evidence: [],
+    missing: [],
     audit: [],
     events: [],
     eventSeq: 0,
@@ -224,7 +226,7 @@ export class Engine {
 
   // ---------- accounts ----------
   createUser({ displayName, email, role, passwordHash = null, mfaSecret = null, status = 'ACTIVE', countryCode = null, demo = false, phone = null }) {
-    if (!['user', 'volunteer', 'operator', 'admin'].includes(role)) fail(400, 'INVALID_ROLE');
+    if (!['user', 'volunteer', 'operator', 'admin', 'police'].includes(role)) fail(400, 'INVALID_ROLE');
     const em = String(email || '').trim().toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) fail(400, 'INVALID_EMAIL', 'A valid email is required');
     if (this.db.users.some((u) => u.email === em)) fail(409, 'EMAIL_TAKEN', 'An account with this email exists');
@@ -827,6 +829,7 @@ export class Engine {
       }
     }
     changed.push(...this.tripTick(now));
+    changed.push(...this.khojTick(now));
     return changed;
   }
 
@@ -1171,12 +1174,12 @@ export class Engine {
 
   listStaff(actor) {
     this.requireRole(actor, 'admin');
-    return this.db.users.filter((u) => ['operator', 'admin'].includes(u.role) && u.status !== 'DELETED').map((u) => ({ id: u.id, displayName: u.displayName, email: u.email, role: u.role, status: u.status, mfaEnrolled: !!u.mfaEnrolled, createdAt: u.createdAt }));
+    return this.db.users.filter((u) => ['operator', 'admin', 'police'].includes(u.role) && u.status !== 'DELETED').map((u) => ({ id: u.id, displayName: u.displayName, email: u.email, role: u.role, status: u.status, mfaEnrolled: !!u.mfaEnrolled, createdAt: u.createdAt }));
   }
 
   createStaff(actor, { displayName, email, role, passwordHash }) {
     const a = this.requireRole(actor, 'admin');
-    if (!['operator', 'admin'].includes(role)) fail(400, 'INVALID_ROLE');
+    if (!['operator', 'admin', 'police'].includes(role)) fail(400, 'INVALID_ROLE');
     const u = this.createUser({ displayName, email, role, passwordHash });
     u.mfaEnrolled = false;
     this.audit(a.id, 'STAFF_CREATED', 'user', u.id, null, { role });
@@ -1187,7 +1190,7 @@ export class Engine {
     const a = this.requireRole(actor, 'admin');
     if (!['ACTIVE', 'SUSPENDED'].includes(status)) fail(400, 'INVALID_STATUS');
     const u = this.user(userId);
-    if (!u || !['operator', 'admin'].includes(u.role)) fail(404, 'NOT_FOUND');
+    if (!u || !['operator', 'admin', 'police'].includes(u.role)) fail(404, 'NOT_FOUND');
     if (u.id === a.id) fail(409, 'CANNOT_CHANGE_SELF');
     u.status = status; u.updatedAt = this.iso();
     this.audit(a.id, 'STAFF_STATUS', 'user', u.id, status);
@@ -1253,4 +1256,4 @@ function sanitizeBattery(b) {
   return Number.isFinite(level) ? { level: Math.max(0, Math.min(1, level)), charging: !!b.charging } : null;
 }
 
-Object.assign(Engine.prototype, protectMethods);
+Object.assign(Engine.prototype, protectMethods, khojMethods);

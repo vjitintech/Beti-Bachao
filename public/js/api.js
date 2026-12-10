@@ -5,7 +5,7 @@ const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xx
 export class ApiError extends Error { constructor(status, code, message) { super(message || code); this.status = status; this.code = code; } }
 
 // ------------------------------------------------------------------ server
-import { isNative, native, serverUrl } from './native.js?v=mwxjyzqb';
+import { isNative, native, serverUrl } from './native.js?v=mxh6luyj';
 
 class ServerApi {
   constructor() { this.mode = isNative ? 'app' : 'server'; this.listeners = new Set(); this.es = null; this.token = null; }
@@ -142,6 +142,21 @@ class ServerApi {
   savePushSubscription(sub) { return this.req('POST', '/me/push-subscriptions', sub); }
   staffList() { return this.req('GET', '/admin/staff'); }
   createStaff(b) { return this.req('POST', '/admin/staff', b); }
+  // Khoj — missing children
+  khojList(all = false) { return this.req('GET', '/khoj' + (all ? '?all=1' : '')); }
+  khojGet(id) { return this.req('GET', `/khoj/${id}`); }
+  khojOtp() { return this.req('POST', '/khoj/otp', {}); }
+  khojReport(b) { return this.req('POST', '/khoj', b); }
+  khojUpdate(id, b) { return this.req('PATCH', `/khoj/${id}`, b); }
+  khojAction(id, action, b = {}) { return this.req('POST', `/khoj/${id}/${action}`, b); }
+  khojSighting(id, b) { return this.req('POST', `/khoj/${id}/sightings`, b); }
+  khojReviewSighting(id, sid, b) { return this.req('POST', `/khoj/${id}/sightings/${sid}/review`, b); }
+  khojPrefs(b) { return this.req('PATCH', '/volunteer/khoj-prefs', b); }
+  async khojPhoto(path) {
+    const res = await fetch(`${this.base()}/khoj/${path}`, { credentials: isNative ? 'omit' : 'same-origin', headers: this.token ? { Authorization: `Bearer ${this.token}` } : {} });
+    if (!res.ok) throw new ApiError(res.status, 'NO_PHOTO', 'Photo not available');
+    return res.blob();
+  }
   setStaffStatus(id, status) { return this.req('POST', `/admin/staff/${id}/status`, { status }); }
 }
 

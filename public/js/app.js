@@ -1,14 +1,16 @@
-import { createApi, uuid } from './api.js?v=mwxjyzqb';
-import { t, setLang, detectLang, LANGS, lang, sosWords, speechLang, ownSosWords, sosVoiceLang } from './i18n.js?v=mwxjyzqb';
-import { esc, $, $$, toast, modal, fmtTime, ago, radarSvg, ppiSvg, ppiTable, niceRange, stepRange } from './ui.js?v=mwxjyzqb';
-import { liveMapHtml, syncMaps, animateMaps, recentre } from './livemap.js?v=mwxjyzqb';
-import { geo, battery, keepAwake, vibrate, siren, ringer, shake, voice, recorder, contacts, mapsLink, smsHref, whatsappHref, nativeShare, safeWalk, prefs, store } from './safety.js?v=mwxjyzqb';
-import { TRAINING_MODULES } from '../core/engine.js?v=mwxjyzqb';
-import { isNative, platform, native, serverUrl, setServerUrl } from './native.js?v=mwxjyzqb';
-import { initProtect } from './protect-ui.js?v=mwxjyzqb';
-import { a11y, announce, speakStatus } from './a11y.js?v=mwxjyzqb';
-import { phoneInput, readPhone, guessCountry, bindPhoneFields } from './phone.js?v=mwxjyzqb';
+import { createApi, uuid } from './api.js?v=mxh6luyj';
+import { t, setLang, detectLang, LANGS, lang, sosWords, speechLang, ownSosWords, sosVoiceLang } from './i18n.js?v=mxh6luyj';
+import { esc, $, $$, toast, modal, fmtTime, ago, radarSvg, ppiSvg, ppiTable, niceRange, stepRange } from './ui.js?v=mxh6luyj';
+import { liveMapHtml, syncMaps, animateMaps, recentre } from './livemap.js?v=mxh6luyj';
+import { geo, battery, keepAwake, vibrate, siren, ringer, shake, voice, recorder, contacts, mapsLink, smsHref, whatsappHref, nativeShare, safeWalk, prefs, store } from './safety.js?v=mxh6luyj';
+import { TRAINING_MODULES } from '../core/engine.js?v=mxh6luyj';
+import { isNative, platform, native, serverUrl, setServerUrl } from './native.js?v=mxh6luyj';
+import { initProtect } from './protect-ui.js?v=mxh6luyj';
+import { initKhoj } from './khoj-ui.js?v=mxh6luyj';
+import { a11y, announce, speakStatus } from './a11y.js?v=mxh6luyj';
+import { phoneInput, readPhone, guessCountry, bindPhoneFields } from './phone.js?v=mxh6luyj';
 let P = null; // autonomous-protection screens (protect-ui.js), set up in boot()
+let K = null; // Khoj missing-child screens (khoj-ui.js)
 
 const st = { api: null, cfg: null, me: null, incident: null, timeline: [], pollTimer: null, countdown: null, sendingSos: false, lastLocPost: 0, opSel: null, adminTab: 'impact', volSel: null };
 const app = () => $('#app');
@@ -23,7 +25,7 @@ const telHref = (n) => `tel:${String(n).replace(/[^\d+]/g, '')}`;
 const showErr = (e) => toast(e?.message || 'Something went wrong', 'error', 5000);
 const go = (hash) => { if (location.hash === hash) render(); else location.hash = hash; };
 
-const roleHome = (role) => ({ user: '#/home', volunteer: '#/volunteer', operator: '#/ops', admin: '#/admin' }[role] || '#/');
+const roleHome = (role) => ({ user: '#/home', volunteer: '#/volunteer', operator: '#/ops', admin: '#/admin', police: '#/khoj' }[role] || '#/');
 const statusText = (v) => {
   if (!v) return '';
   if (v.color === 'GREEN') return t('status_green');
@@ -179,9 +181,10 @@ function shell(content, { nav = true } = {}) {
   const role = st.me?.role;
   const links = {
     user: [['#/home', '🛡️', t('home')], ['#/trip', '🚕', 'Travel'], ['#/dashboard', '📊', 'My safety'], ['#/settings', '⚙️', t('settings')]],
-    volunteer: [['#/volunteer', '🤝', 'Volunteer'], ['#/settings', '⚙️', t('settings')]],
-    operator: [['#/ops', '🛰️', 'Operations'], ['#/settings', '⚙️', t('settings')]],
-    admin: [['#/admin', '🗂️', 'Admin'], ['#/ops', '🛰️', 'Operations'], ['#/settings', '⚙️', t('settings')]],
+    volunteer: [['#/volunteer', '🤝', 'Volunteer'], ['#/khoj', '🔎', 'Khoj'], ['#/settings', '⚙️', t('settings')]],
+    operator: [['#/ops', '🛰️', 'Operations'], ['#/khoj', '🔎', 'Khoj'], ['#/settings', '⚙️', t('settings')]],
+    admin: [['#/admin', '🗂️', 'Admin'], ['#/ops', '🛰️', 'Operations'], ['#/khoj', '🔎', 'Khoj'], ['#/settings', '⚙️', t('settings')]],
+    police: [['#/khoj', '🔎', 'Khoj'], ['#/settings', '⚙️', t('settings')]],
   }[role] || [];
   const cur = location.hash.split('/').slice(0, 2).join('/');
   return `
@@ -325,7 +328,7 @@ async function viewLogin(params) {
 }
 
 function viewChangePassword() {
-  const forced = !!st.me?.mustChangePassword, min = ['operator', 'admin'].includes(st.me?.role) ? 12 : 10;
+  const forced = !!st.me?.mustChangePassword, min = ['operator', 'admin', 'police'].includes(st.me?.role) ? 12 : 10;
   return shell(`<section class="narrow"><h1>Choose a new password</h1><p class="muted">${forced ? 'Your password was reset by the admin. Choose your own new password to continue — you will use it from now on.' : 'Enter your current password, then the new one twice.'}</p>
     <form class="card form" data-form="change-pw">
     ${forced ? '' : '<label>Current password<input name="cur" type="password" required autocomplete="current-password"></label>'}
@@ -430,6 +433,7 @@ async function viewHome() {
     ${emergencyBar()}
     ${locationCard(loc)}
     <section class="tool-grid" aria-label="${esc(t('tools'))}">
+      <a class="tool tool-khoj" href="#/khoj">🔎<span>Find a missing child</span></a>
       <a class="tool" href="#/trip">🚕<span>Track my travel</span></a>
       <a class="tool" href="#/places">📍<span>Places & contacts</span></a>
       <a class="tool" href="#/help">🚓<span>Nearby help</span></a>
@@ -853,7 +857,9 @@ async function viewVolunteer() {
   const fresh = alerts.filter((a) => a.open && !a.alertResponse && !a.assignment);
   st.activeAsg = alerts.find((a) => a.open && a.assignment)?.assignment.id || null;
   if (native.available()) { const mode = st.activeAsg ? 'assigned' : prof.available ? 'duty' : null; if (mode !== st.nativeMode) { st.nativeMode = mode; mode ? native.startSafety(mode) : native.stopSafety(); } }
+  const kc = await K.counts();
   return shell(`
+    ${kc.open ? `<a class="alert alert-warn alert-link" href="#/khoj">🔎 ${kc.open} missing child alert(s) near you — tap to see the photo</a>` : ''}
     ${fresh.length ? `<button class="alert alert-danger alert-link sos-incoming" data-act="vol-select" data-id="${esc(fresh[0].id)}">🚨 New SOS nearby (${esc(fresh[0].distanceBand)}) — tap to respond</button>` : ''}
     <h1>Volunteer</h1>
     ${st.activeAsg ? '' : updateBanner()}
@@ -933,7 +939,9 @@ async function viewOps() {
   const selId = st.opSel && list.some((i) => i.id === st.opSel) ? st.opSel : list[0]?.id;
   let d = null, tl = [], cfg = null;
   if (selId) { try { d = await st.api.getIncident(selId); if (d.search?.deadline && d.search.secondsLeft != null) st.skew = (Date.parse(d.search.deadline) - d.search.secondsLeft * 1000) - Date.now(); tl = (await st.api.timeline(selId)).items; if (!st.cfgCache || Date.now() - st.cfgCache.at > 300000) st.cfgCache = { at: Date.now(), cfg: (await st.api.adminConfig()).config }; cfg = st.cfgCache.cfg; } catch {} }
+  const kc = await K.counts();
   return shell(`
+    ${kc.pending ? `<a class="alert alert-danger alert-link" href="#/khoj">🔎 ${kc.pending} missing-child report(s) waiting for review — tap to open Khoj</a>` : kc.open ? `<a class="alert alert-info alert-link" href="#/khoj">🔎 ${kc.open} open missing-child case(s)</a>` : ''}
     <div class="row space"><h1>Operations console</h1><label class="switch"><input type="checkbox" data-change="ops-all" ${all ? 'checked' : ''}> Show closed</label></div>
     <div class="ops-layout">
       <section class="card ops-list"><h2>Incidents (${list.length})</h2>
@@ -1051,7 +1059,7 @@ async function viewAdmin() {
           <div class="grid2">
             <label>Name (first 3 letters), email or phone<input name="q" value="${esc(f.q || '')}" placeholder="e.g. pri, 98765, @gmail" autocomplete="off"></label>
             <label>Status<select name="status">${[['', 'Any status'], ['ACTIVE', 'Active'], ['SUSPENDED', 'Suspended'], ['PENDING', 'Volunteer awaiting approval']].map(([v, l]) => `<option value="${v}" ${f.status === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-            <label>Role<select name="role">${[['', 'Any role'], ['user', 'Women'], ['volunteer', 'Volunteers'], ['operator', 'Operators'], ['admin', 'Admins']].map(([v, l]) => `<option value="${v}" ${f.role === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+            <label>Role<select name="role">${[['', 'Any role'], ['user', 'Women'], ['volunteer', 'Volunteers'], ['operator', 'Operators'], ['admin', 'Admins'], ['police', 'Police']].map(([v, l]) => `<option value="${v}" ${f.role === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
             <label>Near (Google Maps link or "lat, lng")<input name="where" value="${esc(f.where || '')}" placeholder="optional — 15.8306, 78.0451"></label>
             <label>Within<select name="km">${[2, 5, 10, 25, 50, 100].map((k) => `<option value="${k}" ${Number(f.km || 10) === k ? 'selected' : ''}>${k} km</option>`).join('')}</select></label>
           </div>
@@ -1072,7 +1080,7 @@ async function viewAdmin() {
         <form class="card form" data-form="add-staff"><h2>Add operator</h2>
           <label>Name<input name="displayName" required maxlength="60"></label><label>Email<input name="email" type="email" required></label>
           <label>Temporary password (12+ characters — share it privately)<input name="password" type="text" minlength="12" required autocomplete="off"></label>
-          <label>Role<select name="role"><option value="operator">Operator</option><option value="admin">Admin</option></select></label>
+          <label>Role<select name="role"><option value="operator">Operator</option><option value="admin">Admin</option><option value="police">Police (Khoj view)</option></select></label>
           <button class="btn btn-primary">Create account</button></form>`;
     } else if (tab === 'abuse') {
       const { items } = await st.api.abuseList();
@@ -1162,6 +1170,11 @@ async function renderScreen() {
     case 'incident': if (!guard(['user'])) return; html = await viewIncident(parts[1], params); if (!html) return; if (!st.incident?.closed) st.pollTimer = setInterval(refreshSoft, 5000); break;
     case 'tools': if (!guard(['user'])) return; html = await viewTools(); break;
     case 'places': case 'trip': case 'help': case 'dashboard': case 'blink': if (!guard(['user'])) return; html = await P.views[parts[0]](); if (parts[0] === 'trip') st.pollTimer = setInterval(refreshSoft, 15000); break;
+    case 'khoj': if (!guard(['user', 'volunteer', 'operator', 'admin', 'police'])) return;
+      if (parts[1] === 'new') { if (!guard(['user'])) return; html = K.views.new(); }
+      else if (parts[1]) { html = await K.views.case(parts[1]); st.pollTimer = setInterval(refreshSoft, 10000); }
+      else { html = await K.views.list(); st.pollTimer = setInterval(refreshSoft, 15000); }
+      break;
     case 'settings': if (!guard()) return; html = await viewSettings(); break;
     case 'volunteer': if (!guard(['volunteer'])) return; html = await viewVolunteer(); st.pollTimer = setInterval(refreshSoft, 6000); break;
     case 'ops': if (!guard(['operator', 'admin'])) return; html = await viewOps(); st.pollTimer = setInterval(refreshSoft, 6000); break;
@@ -1190,6 +1203,7 @@ async function renderScreen() {
   bindHold();
   updateLive();
   P.afterRender(parts[0]);
+  if (parts[0] === 'khoj') K.afterRender();
 }
 
 // Background refresh: swap only the blocks whose content changed, so the
@@ -1502,6 +1516,8 @@ function mergeProtect() {
   P = initProtect({ st, esc, toast, modal, showErr, go, render, geo, contacts, prefs, store, native, platform, telHref, fmtTime, pretty, nativeShare, serverUrl, isNative, recorder,
     shell, emergencyBar, triggerSOS, startCountdown, syncNative, syncContactsToServer, vibrate, country, openExternal, speechLang });
   Object.assign(actions, P.actions); Object.assign(forms, P.forms); Object.assign(changes, P.changes);
+  K = initKhoj({ st, esc, toast, modal, showErr, go, render, geo, shell, telHref, pretty, fmtTime, googleMap });
+  Object.assign(actions, K.actions); Object.assign(forms, K.forms); Object.assign(changes, K.changes);
 }
 
 async function volLoc() {
