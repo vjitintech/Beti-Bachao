@@ -5,7 +5,7 @@ const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xx
 export class ApiError extends Error { constructor(status, code, message) { super(message || code); this.status = status; this.code = code; } }
 
 // ------------------------------------------------------------------ server
-import { isNative, native, serverUrl } from './native.js?v=mxh6luyj';
+import { isNative, native, serverUrl } from './native.js?v=mxpno312';
 
 class ServerApi {
   constructor() { this.mode = isNative ? 'app' : 'server'; this.listeners = new Set(); this.es = null; this.token = null; }
@@ -152,6 +152,12 @@ class ServerApi {
   khojSighting(id, b) { return this.req('POST', `/khoj/${id}/sightings`, b); }
   khojReviewSighting(id, sid, b) { return this.req('POST', `/khoj/${id}/sightings/${sid}/review`, b); }
   khojPrefs(b) { return this.req('PATCH', '/volunteer/khoj-prefs', b); }
+  // Any image behind login (Safe Spot photos …) as a Blob.
+  async blob(path) {
+    const res = await fetch(`${this.base()}${path}`, { credentials: isNative ? 'omit' : 'same-origin', headers: this.token ? { Authorization: `Bearer ${this.token}` } : {} });
+    if (!res.ok) throw new ApiError(res.status, 'NO_PHOTO', 'Photo not available');
+    return res.blob();
+  }
   async khojPhoto(path) {
     const res = await fetch(`${this.base()}/khoj/${path}`, { credentials: isNative ? 'omit' : 'same-origin', headers: this.token ? { Authorization: `Bearer ${this.token}` } : {} });
     if (!res.ok) throw new ApiError(res.status, 'NO_PHOTO', 'Photo not available');

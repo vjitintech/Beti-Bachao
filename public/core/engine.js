@@ -15,11 +15,13 @@
 //   • escalation adapter is SIMULATED until a real integration is approved
 //   • append-only, hash-chained audit log
 
-import { haversineKm, isValidLatLng, approxPoint, distanceBand, approxEtaMinutes, impliedSpeedKmh, bearingDeg } from './geo.js?v=mxh6luyj';
-import { DEFAULT_CONFIG, COUNTRIES, validateConfig } from './config.js?v=mxh6luyj';
-import { protectMethods, duplicateIn, phoneKey } from './protect.js?v=mxh6luyj';
-import { toE164, dialInfo } from './dial.js?v=mxh6luyj';
-import { khojMethods } from './khoj.js?v=mxh6luyj';
+import { haversineKm, isValidLatLng, approxPoint, distanceBand, approxEtaMinutes, impliedSpeedKmh, bearingDeg } from './geo.js?v=mxpno312';
+import { DEFAULT_CONFIG, COUNTRIES, validateConfig } from './config.js?v=mxpno312';
+import { protectMethods, duplicateIn, phoneKey } from './protect.js?v=mxpno312';
+import { toE164, dialInfo } from './dial.js?v=mxpno312';
+import { khojMethods } from './khoj.js?v=mxpno312';
+import { careMethods } from './care.js?v=mxpno312';
+import { communityMethods } from './community.js?v=mxpno312';
 
 export const S = Object.freeze({
   CREATED: 'CREATED',
@@ -127,6 +129,7 @@ export function emptyDb() {
     trips: [],
     evidence: [],
     missing: [],
+    safeSpots: [], waits: [], buddyRequests: [], programs: [], moneyHunts: [], sponsors: [], submissions: [], promotions: [],
     audit: [],
     events: [],
     eventSeq: 0,
@@ -431,6 +434,8 @@ export class Engine {
     inc.contactsPlace = cf.place?.label || null;
     // Numbers her phone already texted are not texted again by the server.
     inc.smsSentTo = inc.deviceSmsSent ? (Array.isArray(deviceSmsNumbers) ? deviceSmsNumbers.map((x) => normPhone(x)).filter(Boolean).slice(0, 20) : cf.contacts.map((c) => c.phone)) : [];
+    // A real SOS always beats a Money-Hunt drill: nearby drills end first, freeing their volunteers.
+    this.cancelDrillsNear(this.latestLocation(inc.id));
     if (this.latestLocation(inc.id)) this.startStage(inc, 0, u.id, 'Location received');
     else {
       this.transition(inc, S.LOCATION_UNAVAILABLE, u.id, 'No usable location yet', 'system');
@@ -539,7 +544,7 @@ export class Engine {
     const ev = { id: this.deps.uuid(), incidentId: inc.id, type, status: ESC.REQUIRED, label: ESCALATION_LABEL, reason, attemptedAt: this.iso(), acknowledgedAt: null, recordedBy: actorId || 'system', metadata: { channel: 'operators', country: inc.countryCode, emergencyNumber: COUNTRIES[inc.countryCode]?.emergency || null } };
     this.db.escalations.push(ev);
     if (![ESC.ATTEMPTED, ESC.DELIVERED, ESC.ACKNOWLEDGED].includes(inc.escalationStatus)) inc.escalationStatus = ESC.REQUIRED;
-    for (const op of this.db.users.filter((u) => ['operator', 'admin'].includes(u.role) && u.status === 'ACTIVE')) this.notify(inc.id, op.id, 'ESCALATION', { type });
+    if (!inc.drill) for (const op of this.db.users.filter((u) => ['operator', 'admin'].includes(u.role) && u.status === 'ACTIVE')) this.notify(inc.id, op.id, 'ESCALATION', { type });
     inc.updatedAt = this.iso();
     this.audit(actorId, 'ESCALATION_RAISED', 'incident', inc.id, reason, { type });
     this.emit('escalation.attempted', inc.id);
@@ -818,7 +823,7 @@ export class Engine {
           changed.push(inc.id);
         }
       }
-      changed.push(...this.protectTick(inc, now));
+      if (!inc.drill) changed.push(...this.protectTick(inc, now)); // drills never re-alert operators or call police
       // Location freshness flag (display only — never fabricates a position).
       const loc = this.latestLocation(inc.id);
       const stale = !loc || now - Date.parse(loc.observedAt) > this.cfg.locationStaleSec * 1000;
@@ -830,6 +835,8 @@ export class Engine {
     }
     changed.push(...this.tripTick(now));
     changed.push(...this.khojTick(now));
+    changed.push(...this.careTick(now));
+    changed.push(...this.communityTick(now));
     return changed;
   }
 
@@ -967,7 +974,7 @@ export class Engine {
     // operator / admin
     this.auditPreciseAccess(u.id, inc);
     return {
-      ...base, role: u.role, status: inc.status, color: this.colorOf(inc), duress: inc.duress, escalationStatus: inc.escalationStatus, flags: inc.flags, trigger: inc.trigger, silent: inc.silent, battery: inc.battery, note: inc.note,
+      ...base, role: u.role, status: inc.status, color: this.colorOf(inc), duress: inc.duress, drill: inc.drill ? { huntId: inc.drill.huntId } : null, escalationStatus: inc.escalationStatus, flags: inc.flags, trigger: inc.trigger, silent: inc.silent, battery: inc.battery, note: inc.note,
       requester: { id: inc.requesterId, displayName: this.user(inc.requesterId)?.displayName, phone: this.user(inc.requesterId)?.phone || null },
       prankRisk: this.prankRisk(inc), ai: inc.ai || null,
       opAckAt: inc.opAckAt || null, opAckBy: inc.opAckBy ? this.user(inc.opAckBy)?.displayName : null, policeConnect: inc.policeConnect || null, sosPresses: inc.sosPresses || 1,
@@ -1020,7 +1027,7 @@ export class Engine {
     const list = this.db.incidents.filter((i) => includeClosed || this.isOpen(i)).slice(-100).reverse();
     return list.map((inc) => {
       const loc = this.latestLocation(inc.id);
-      return { id: inc.id, status: inc.status, color: this.colorOf(inc), severity: inc.severity, duress: inc.duress, escalationStatus: inc.escalationStatus, createdAt: inc.createdAt, opAckAt: inc.opAckAt || null, police: inc.policeConnect?.status || null, searchStage: inc.searchStage, radiusKm: inc.searchStage != null ? this.cfg.radiusStagesKm[inc.searchStage] : null, responders: this.activeAssignments(inc.id).length, flags: inc.flags, location: loc ? { lat: loc.lat, lng: loc.lng, accuracyM: loc.accuracyM, ageSec: Math.round((this.now() - Date.parse(loc.observedAt)) / 1000) } : null };
+      return { id: inc.id, status: inc.status, color: this.colorOf(inc), severity: inc.severity, duress: inc.duress, drill: !!inc.drill, escalationStatus: inc.escalationStatus, createdAt: inc.createdAt, opAckAt: inc.opAckAt || null, police: inc.policeConnect?.status || null, searchStage: inc.searchStage, radiusKm: inc.searchStage != null ? this.cfg.radiusStagesKm[inc.searchStage] : null, responders: this.activeAssignments(inc.id).length, flags: inc.flags, location: loc ? { lat: loc.lat, lng: loc.lng, accuracyM: loc.accuracyM, ageSec: Math.round((this.now() - Date.parse(loc.observedAt)) / 1000) } : null };
     });
   }
 
@@ -1256,4 +1263,4 @@ function sanitizeBattery(b) {
   return Number.isFinite(level) ? { level: Math.max(0, Math.min(1, level)), charging: !!b.charging } : null;
 }
 
-Object.assign(Engine.prototype, protectMethods, khojMethods);
+Object.assign(Engine.prototype, protectMethods, khojMethods, careMethods, communityMethods);

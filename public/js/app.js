@@ -1,16 +1,20 @@
-import { createApi, uuid } from './api.js?v=mxh6luyj';
-import { t, setLang, detectLang, LANGS, lang, sosWords, speechLang, ownSosWords, sosVoiceLang } from './i18n.js?v=mxh6luyj';
-import { esc, $, $$, toast, modal, fmtTime, ago, radarSvg, ppiSvg, ppiTable, niceRange, stepRange } from './ui.js?v=mxh6luyj';
-import { liveMapHtml, syncMaps, animateMaps, recentre } from './livemap.js?v=mxh6luyj';
-import { geo, battery, keepAwake, vibrate, siren, ringer, shake, voice, recorder, contacts, mapsLink, smsHref, whatsappHref, nativeShare, safeWalk, prefs, store } from './safety.js?v=mxh6luyj';
-import { TRAINING_MODULES } from '../core/engine.js?v=mxh6luyj';
-import { isNative, platform, native, serverUrl, setServerUrl } from './native.js?v=mxh6luyj';
-import { initProtect } from './protect-ui.js?v=mxh6luyj';
-import { initKhoj } from './khoj-ui.js?v=mxh6luyj';
-import { a11y, announce, speakStatus } from './a11y.js?v=mxh6luyj';
-import { phoneInput, readPhone, guessCountry, bindPhoneFields } from './phone.js?v=mxh6luyj';
+import { createApi, uuid } from './api.js?v=mxpno312';
+import { t, setLang, detectLang, LANGS, lang, sosWords, speechLang, ownSosWords, sosVoiceLang } from './i18n.js?v=mxpno312';
+import { esc, $, $$, toast, modal, fmtTime, ago, radarSvg, ppiSvg, ppiTable, niceRange, stepRange } from './ui.js?v=mxpno312';
+import { liveMapHtml, syncMaps, animateMaps, recentre } from './livemap.js?v=mxpno312';
+import { geo, battery, keepAwake, vibrate, siren, ringer, shake, voice, recorder, contacts, mapsLink, smsHref, whatsappHref, nativeShare, safeWalk, prefs, store } from './safety.js?v=mxpno312';
+import { TRAINING_MODULES } from '../core/engine.js?v=mxpno312';
+import { isNative, platform, native, serverUrl, setServerUrl } from './native.js?v=mxpno312';
+import { initProtect } from './protect-ui.js?v=mxpno312';
+import { initKhoj } from './khoj-ui.js?v=mxpno312';
+import { initCare } from './care-ui.js?v=mxpno312';
+import { initCommunity } from './community-ui.js?v=mxpno312';
+import { a11y, announce, speakStatus } from './a11y.js?v=mxpno312';
+import { phoneInput, readPhone, guessCountry, bindPhoneFields } from './phone.js?v=mxpno312';
 let P = null; // autonomous-protection screens (protect-ui.js), set up in boot()
 let K = null; // Khoj missing-child screens (khoj-ui.js)
+let CARE = null; // Safe Spots, Safe Wait, Report with a Buddy (care-ui.js)
+let COM = null; // programs, Money-Hunt, offers, admin community tab (community-ui.js)
 
 const st = { api: null, cfg: null, me: null, incident: null, timeline: [], pollTimer: null, countdown: null, sendingSos: false, lastLocPost: 0, opSel: null, adminTab: 'impact', volSel: null };
 const app = () => $('#app');
@@ -305,7 +309,8 @@ function viewLanding() {
         <li>Volunteers are verified people, not police. They are trained to help you reach safety and to call emergency services — never to fight.</li>
       </ul>
     </section>
-    ${isNative ? '' : '<nav class="landing-links" aria-label="About Beti Bachao"><a href="/about">About us</a><a href="/vision">Vision &amp; mission</a><a href="/press">Press</a><a href="/contact">Contact us</a></nav>'}
+    ${isNative || !COM ? '' : COM.landingSection()}
+    ${isNative ? '' : '<nav class="landing-links" aria-label="About Beti Bachao"><a href="/about">About us</a><a href="/vision">Vision &amp; mission</a><a href="/press">Press</a><a href="/partners">Sponsor &amp; advertise</a><a href="/contact">Contact us</a></nav>'}
   `);
 }
 
@@ -434,6 +439,9 @@ async function viewHome() {
     ${locationCard(loc)}
     <section class="tool-grid" aria-label="${esc(t('tools'))}">
       <a class="tool tool-khoj" href="#/khoj">🔎<span>Find a missing child</span></a>
+      <a class="tool" href="#/care/spots">💊<span>Safe Spots</span></a>
+      <a class="tool" href="#/care/wait">🫂<span>Safe Wait</span></a>
+      <a class="tool" href="#/care/buddy">🤝<span>Report with a Buddy</span></a>
       <a class="tool" href="#/trip">🚕<span>Track my travel</span></a>
       <a class="tool" href="#/places">📍<span>Places & contacts</span></a>
       <a class="tool" href="#/help">🚓<span>Nearby help</span></a>
@@ -764,6 +772,7 @@ async function viewSettings() {
   if (bt) listenButton();
   return shell(`
     <h1>${esc(t('settings'))}</h1>
+    ${await COM.banner()}
     <section class="card form"><h2>🌐 ${esc(t('language'))} & country</h2>
       <label>${esc(t('language'))}<select data-change="lang">${LANGS.map((l) => `<option value="${l.code}" ${l.code === lang() ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>
       <label>Country (emergency numbers)<select data-change="country">${Object.entries(st.cfg.countries).map(([k, v]) => `<option value="${k}" ${k === c.code ? 'selected' : ''}>${esc(v.name)} — ${esc(v.emergency)}${v.verified ? '' : ' (verify)'}</option>`).join('')}</select></label>
@@ -858,8 +867,10 @@ async function viewVolunteer() {
   st.activeAsg = alerts.find((a) => a.open && a.assignment)?.assignment.id || null;
   if (native.available()) { const mode = st.activeAsg ? 'assigned' : prof.available ? 'duty' : null; if (mode !== st.nativeMode) { st.nativeMode = mode; mode ? native.startSafety(mode) : native.stopSafety(); } }
   const kc = await K.counts();
+  const [discord, careOpen] = await Promise.all([COM.discordCard(), st.api.req('GET', '/care/wait-requests').then((r) => r.items.filter((w) => w.status === 'ACTIVE' && (w.role === 'companion' || !w.taken)).length).catch(() => 0)]);
   return shell(`
     ${kc.open ? `<a class="alert alert-warn alert-link" href="#/khoj">🔎 ${kc.open} missing child alert(s) near you — tap to see the photo</a>` : ''}
+    ${careOpen ? `<a class="alert alert-info alert-link" href="#/care">🫂 ${careOpen} woman/women waiting alone near you — tap to help</a>` : ''}
     ${fresh.length ? `<button class="alert alert-danger alert-link sos-incoming" data-act="vol-select" data-id="${esc(fresh[0].id)}">🚨 New SOS nearby (${esc(fresh[0].distanceBand)}) — tap to respond</button>` : ''}
     <h1>Volunteer</h1>
     ${st.activeAsg ? '' : updateBanner()}
@@ -889,6 +900,7 @@ async function viewVolunteer() {
       ${alerts.length ? `<ul class="alert-list">${alerts.map((a) => `<li><button class="alert-item status-${esc(a.color)} ${sel?.id === a.id ? 'sel' : ''}" data-act="vol-select" data-id="${esc(a.id)}"><span class="dot"></span><span>${a.severity === 'HIGH' ? '🔥 ' : ''}${esc(a.open ? pretty(a.status) : 'Ended')} · ${esc(a.distanceBand)}</span><small>${esc(fmtTime(a.createdAt))}${a.assignment ? ' · <b>assigned</b>' : ''}</small></button></li>`).join('')}</ul>` : '<p class="muted">No alerts. Stay on duty with a fresh location to receive them.</p>'}
     </section>
     ${sel && !(sel.assignment && sel.open) ? volunteerDetail(sel) : ''}
+    ${COM.volunteerLinks()}${discord}
     <details class="card" data-keep="conduct"><summary>Volunteer Code of Conduct</summary><ol>${CONDUCT.map((c) => `<li>${esc(c)}</li>`).join('')}</ol></details>
   `);
 }
@@ -946,7 +958,7 @@ async function viewOps() {
     <div class="ops-layout">
       <section class="card ops-list"><h2>Incidents (${list.length})</h2>
         <ul>${list.map((i) => `<li><button class="alert-item status-${esc(i.color)} ${i.id === selId ? 'sel' : ''}" data-act="op-select" data-id="${esc(i.id)}"><span class="dot"></span>
-          <span>${i.duress ? '🚩 DURESS · ' : ''}${!i.opAckAt && !i.police && !['CLOSED', 'USER_CANCELLED'].includes(i.status) ? '✋ Needs acknowledgement · ' : ''}${i.police ? '🚓 ' : ''}${i.severity === 'HIGH' ? '🔥 ' : ''}${esc(pretty(i.status))}</span>
+          <span>${i.drill ? '🏆 MONEY-HUNT DRILL · ' : ''}${i.duress ? '🚩 DURESS · ' : ''}${!i.opAckAt && !i.police && !['CLOSED', 'USER_CANCELLED'].includes(i.status) ? '✋ Needs acknowledgement · ' : ''}${i.police ? '🚓 ' : ''}${i.severity === 'HIGH' ? '🔥 ' : ''}${esc(pretty(i.status))}</span>
           <small>${esc(fmtTime(i.createdAt))} · ${i.radiusKm ? esc(i.radiusKm) + ' km' : '—'} · ${esc(i.responders)} resp · ${i.location ? `±${esc(i.location.accuracyM)}m` : 'no location'}${i.flags.includes('LOCATION_STALE') ? ' · stale' : ''}</small></button></li>`).join('') || '<li class="muted">No active incidents.</li>'}</ul>
       </section>
       ${d ? opsDetail(d, tl, cfg) : '<section class="card"><p class="muted">Select an incident.</p></section>'}
@@ -976,6 +988,7 @@ function opsDetail(d, tl, cfg) {
   return `<section class="card ops-detail">
     <div class="row space"><h2>${esc(d.requester?.displayName)} · <span class="status-text-${esc(d.color)}">${esc(pretty(d.status))}</span></h2><span class="badge">${esc(d.severity)}</span></div>
     ${P.opsAck(d)}
+    ${d.drill ? '<div class="alert alert-warn"><strong>🏆 MONEY-HUNT DRILL.</strong> This is a drill raised by the admin. Do not call police or 112. Volunteers must not be told — let it run.</div>' : ''}
     ${d.duress ? '<div class="alert alert-danger"><strong>🚩 DURESS PIN USED.</strong> The user\'s app shows "cancelled". Treat as active danger. Do not contact her in a way that could reveal this.</div>' : ''}
     <p>Trigger: ${esc(pretty(String(d.trigger || "").toUpperCase()))}${d.silent ? ' (silent)' : ''} · Escalation: <strong>${esc(pretty(d.escalationStatus))}</strong> · Alerted: ${esc(d.alertedCount)} · Battery: ${d.battery ? Math.round(d.battery.level * 100) + '%' : 'unknown'}</p>
     ${d.location ? `${scope}
@@ -1016,11 +1029,12 @@ function opsDetail(d, tl, cfg) {
 // ------------------------------------------------------------------ admin
 async function viewAdmin() {
   const tab = st.adminTab;
-  const tabs = [['impact', 'Impact'], ['policy', 'Policy'], ['stations', 'Police stations'], ['volunteers', 'Volunteers'], ['users', 'Users'], ['staff', 'Operators'], ['abuse', 'Abuse reports'], ['audit', 'Audit log'], ['integrations', 'Integrations']];
+  const tabs = [['impact', 'Impact'], ['policy', 'Policy'], ['stations', 'Police stations'], ['volunteers', 'Volunteers'], ['users', 'Users'], ['staff', 'Operators'], ['abuse', 'Abuse reports'], ['community', 'Community'], ['audit', 'Audit log'], ['integrations', 'Integrations']];
   let body = '';
   try {
     if (tab === 'impact') body = await P.adminImpactTab();
     else if (tab === 'stations') body = await P.adminStationsTab();
+    else if (tab === 'community') body = await COM.adminTab();
     else if (tab === 'policy') {
       const { config } = await st.api.adminConfig();
       const f = (k, label, v = config[k]) => `<label>${esc(label)}<input name="${k}" value="${esc(Array.isArray(v) ? v.join(',') : v)}" required></label>`;
@@ -1175,6 +1189,9 @@ async function renderScreen() {
       else if (parts[1]) { html = await K.views.case(parts[1]); st.pollTimer = setInterval(refreshSoft, 10000); }
       else { html = await K.views.list(); st.pollTimer = setInterval(refreshSoft, 15000); }
       break;
+    case 'care': if (!guard(['user', 'volunteer'])) return; html = await CARE.route(parts); st.pollTimer = setInterval(refreshSoft, parts[1] === 'wait' || parts[1] === 'buddy' ? 8000 : 20000); break;
+    case 'programs': case 'offers': if (!guard(['user', 'volunteer'])) return; html = await COM.views[parts[0]](); break;
+    case 'moneyhunt': if (!guard(['volunteer'])) return; html = await COM.views.moneyhunt(); break;
     case 'settings': if (!guard()) return; html = await viewSettings(); break;
     case 'volunteer': if (!guard(['volunteer'])) return; html = await viewVolunteer(); st.pollTimer = setInterval(refreshSoft, 6000); break;
     case 'ops': if (!guard(['operator', 'admin'])) return; html = await viewOps(); st.pollTimer = setInterval(refreshSoft, 6000); break;
@@ -1204,6 +1221,8 @@ async function renderScreen() {
   updateLive();
   P.afterRender(parts[0]);
   if (parts[0] === 'khoj') K.afterRender();
+  if (parts[0] === 'care') CARE.afterRender();
+  if (['offers', 'settings', 'programs'].includes(parts[0])) COM.afterRender();
 }
 
 // Background refresh: swap only the blocks whose content changed, so the
@@ -1518,6 +1537,9 @@ function mergeProtect() {
   Object.assign(actions, P.actions); Object.assign(forms, P.forms); Object.assign(changes, P.changes);
   K = initKhoj({ st, esc, toast, modal, showErr, go, render, geo, shell, telHref, pretty, fmtTime, googleMap });
   Object.assign(actions, K.actions); Object.assign(forms, K.forms); Object.assign(changes, K.changes);
+  CARE = initCare({ st, esc, toast, modal, showErr, go, render, geo, shell, telHref, pretty, fmtTime, googleMap });
+  COM = initCommunity({ st, esc, toast, modal, showErr, go, render, geo, shell, pretty, fmtTime });
+  Object.assign(actions, CARE.actions, COM.actions); Object.assign(forms, CARE.forms, COM.forms); Object.assign(changes, CARE.changes, COM.changes);
 }
 
 async function volLoc() {

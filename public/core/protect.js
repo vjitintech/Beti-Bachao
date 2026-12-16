@@ -5,9 +5,9 @@
 //  • "Track my travel" trips with auto-arrival and auto-SOS when overdue
 //  • SOS evidence (audio/video) metadata — bytes are stored encrypted by the server
 //  • dashboards: hers, admin impact, public impact counter
-import { haversineKm, isValidLatLng } from './geo.js?v=mxh6luyj';
-import { COUNTRIES } from './config.js?v=mxh6luyj';
-import { toE164, dialInfo } from './dial.js?v=mxh6luyj';
+import { haversineKm, isValidLatLng } from './geo.js?v=mxpno312';
+import { COUNTRIES } from './config.js?v=mxpno312';
+import { toE164, dialInfo } from './dial.js?v=mxpno312';
 
 const SAFE_CLOSURES = new Set(['USER_CONFIRMED_SAFE', 'HANDED_TO_EMERGENCY_SERVICES_CONFIRMED_SAFE']);
 const median = (xs) => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
@@ -201,7 +201,7 @@ export const protectMethods = {
   // Connects the police: her phone calls the station / 1091 / 112 straight away, the server
   // sends the station an SMS with her live location (and bridges a call if a voice gateway is set).
   autoPolice(inc, reason) {
-    if (inc.policeConnect || !this.isOpen(inc)) return null;
+    if (inc.drill || inc.policeConnect || !this.isOpen(inc)) return null; // a Money-Hunt drill never reaches police
     const loc = this.latestLocation(inc.id);
     const { st, dial: target } = this.policeTarget(inc, loc);
     // Duress: her phone must not place the call (it would reveal the SOS is still live);
@@ -480,8 +480,8 @@ export const protectMethods = {
 
   publicImpact() {
     const women = this.db.users.filter((u) => u.role === 'user' && u.status === 'ACTIVE').length;
-    const real = this.db.incidents.filter((i) => !i.duress || !this.isOpen(i));
-    const protectedCount = this.db.incidents.filter((i) => this.isProtected(i)).length;
+    const real = this.db.incidents.filter((i) => !i.drill && (!i.duress || !this.isOpen(i)));
+    const protectedCount = this.db.incidents.filter((i) => !i.drill && this.isProtected(i)).length;
     const safeTrips = (this.db.trips || []).filter((t) => t.status === 'ARRIVED').length;
     const vols = this.db.volunteers.filter((v) => v.verificationStatus === 'VERIFIED' && !v.suspendedReason);
     const arrive = real.map((i) => this.incidentTimes(i).arriveMin).filter((x) => x != null);
@@ -492,7 +492,7 @@ export const protectMethods = {
     this.requireRole(actor, 'admin', 'operator');
     const d = Math.min(365, Math.max(7, Math.round(Number(days) || 30)));
     const since = this.now() - d * 864e5;
-    const incs = this.db.incidents.filter((i) => Date.parse(i.createdAt) > since);
+    const incs = this.db.incidents.filter((i) => !i.drill && Date.parse(i.createdAt) > since);
     const times = incs.map((i) => this.incidentTimes(i));
     const series = {};
     for (let k = d - 1; k >= 0; k--) series[day(this.iso(this.now() - k * 864e5))] = { sos: 0, protected: 0, police: 0 };

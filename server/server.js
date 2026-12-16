@@ -113,6 +113,36 @@ export function createServer(opts = {}) {
     KHOJ_STILL_SEARCHING: (n) => ({ title: '🔎 We are still searching', body: `${n.meta?.volunteers} volunteers within ${n.meta?.radiusKm} km have the alert. Call 112 / 1098 with any news.`, url: `#/khoj/${n.meta?.caseId}`, tag: 'khoj-' + n.meta?.caseId }),
     KHOJ_STAND_DOWN: (n) => ({ title: n.meta?.found ? '💚 The child is safe — thank you' : 'Khoj search ended', body: n.meta?.found ? 'You can stand down. Thank you for looking.' : 'You can stand down.', url: '#/volunteer', tag: 'khoj-' + n.meta?.caseId }),
     KHOJ_CLOSED: (n) => ({ title: 'Khoj case closed', body: n.meta?.outcome === 'SAFE_UNDISCLOSED' ? 'Your child is safe. The police can tell you more.' : 'Open the app for details.', url: `#/khoj/${n.meta?.caseId}`, tag: 'khoj-' + n.meta?.caseId }),
+    // ---- Safe Wait, Report with a Buddy, Safe Spots ----
+    WAIT_REQUEST: (n) => ({ title: '🫂 A woman is waiting alone near you', body: `She is ${n.meta?.distanceKm} km away and wants a volunteer ${n.meta?.mode === 'IN_PERSON' ? 'with her' : 'on a call'} until her ride comes. Tap to help.`, url: `#/care/wait/${n.meta?.waitId}`, tag: 'wait-' + n.meta?.waitId, urgent: true }),
+    WAIT_COMPANION: (n) => ({ title: `💜 ${n.meta?.name} is with you`, body: 'A verified volunteer accepted your Safe Wait. Open to see them and call through the app.', url: '#/care/wait', tag: 'wait' }),
+    WAIT_COMPANION_LEFT: () => ({ title: 'Your volunteer had to leave', body: 'We are finding another one. Stay at the Safe Spot. Call 112 if you feel unsafe.', url: '#/care/wait', tag: 'wait', urgent: true }),
+    WAIT_TAKEN: () => ({ title: 'Safe Wait covered', body: 'Another volunteer is with her. Thank you for being ready.', url: '#/care', tag: 'wait' }),
+    WAIT_ENDED: (n) => ({ title: n.meta?.outcome === 'SOS' ? '🚨 Safe Wait became an SOS' : 'Safe Wait ended', body: n.meta?.outcome === 'SOS' ? 'She did not answer. A full SOS has started — check your SOS alerts.' : 'You can stand down. Thank you.', url: '#/care', tag: 'wait' }),
+    WAIT_CHECK: (n) => ({ title: '⏱️ Are you safe?', body: `Your Safe Wait time is up. Answer within ${Math.round((n.meta?.seconds || 120) / 60)} min or an SOS starts automatically.`, url: '#/care/wait', tag: 'wait', urgent: true }),
+    WAIT_CHECK_VOL: () => ({ title: '⏱️ Her Safe Wait time is up', body: 'She is being asked if she is safe. Stay with her.', url: '#/care', tag: 'wait' }),
+    WAIT_MESSAGE: (n) => ({ title: '💬 New Safe Wait message', body: 'Open the app to read it.', url: '#/care', tag: 'wait-msg' }),
+    WAIT_UNANSWERED: () => ({ title: '🫂 Safe Wait with no volunteer', body: 'A woman has waited 5 minutes with no volunteer. Call her.', url: '#/ops', tag: 'wait-ops', urgent: true }),
+    BUDDY_REQUEST: (n) => ({ title: '🤝 A woman needs a reporting buddy', body: `${{ POLICE: 'Police complaint', ONE_STOP_CENTRE: 'One Stop Centre', CYBER: 'Cyber crime report', HOSPITAL: 'Hospital visit', UNDERSTAND: 'Understanding the process' }[n.meta?.type] || 'Report'} · ${n.meta?.mode === 'IN_PERSON' ? 'in person' : 'by phone'}. Tap to help.`, url: '#/care', tag: 'buddy-' + n.meta?.requestId }),
+    BUDDY_MATCHED: (n) => ({ title: `🤝 ${n.meta?.name} will be your buddy`, body: 'Open the app to message them and plan.', url: '#/care/buddy', tag: 'buddy' }),
+    BUDDY_TAKEN: () => ({ title: 'Buddy request covered', body: 'Another volunteer took it. Thank you.', url: '#/care', tag: 'buddy' }),
+    BUDDY_LEFT: () => ({ title: 'Your buddy had to step back', body: 'We are finding another buddy for you.', url: '#/care/buddy', tag: 'buddy' }),
+    BUDDY_CANCELLED: () => ({ title: 'Buddy request cancelled', body: 'She cancelled the request. Thank you for offering.', url: '#/care', tag: 'buddy' }),
+    BUDDY_DONE: () => ({ title: 'Buddy visit marked done', body: 'Thank you.', url: '#/care', tag: 'buddy' }),
+    BUDDY_MESSAGE: () => ({ title: '💬 New buddy message', body: 'Open the app to read it.', url: '#/care', tag: 'buddy-msg' }),
+    BUDDY_UNMATCHED: () => ({ title: '🤝 Buddy request with no volunteer', body: 'No trained buddy is near. Please follow up.', url: '#/ops', tag: 'buddy-ops' }),
+    BUDDY_FELT_UNSAFE: () => ({ title: '⚠️ A woman felt unsafe with a buddy', body: 'Review the buddy request now.', url: '#/ops', tag: 'buddy-ops', urgent: true }),
+    SPOT_RECHECK: (n) => ({ title: '📍 Safe Spot reported', body: `${n.meta?.name} was reported closed or unhelpful and is hidden until rechecked.`, url: '#/admin', tag: 'spot' }),
+    SKILL_AWARDED: (n) => ({ title: '🏅 New volunteer badge', body: `You can now take ${n.meta?.skill === 'BUDDY' ? 'Report with a Buddy' : 'Safe Wait'} requests.`, url: '#/volunteer', tag: 'skill' }),
+    // ---- Programs, Money-Hunt, partners ----
+    PROGRAM_REMINDER: (n) => ({ title: `📅 ${n.meta?.title}`, body: `Starts ${n.meta?.when}.`, url: '#/programs', tag: 'prog-' + n.meta?.programId }),
+    PROGRAM_CANCELLED: (n) => ({ title: 'Program cancelled', body: `${n.meta?.title} has been cancelled.`, url: '#/programs', tag: 'prog-' + n.meta?.programId }),
+    PROGRAM_UPDATE: (n) => ({ title: `📅 ${n.meta?.title}`, body: { ATTENDED: 'Your attendance is recorded. Thank you!', APPROVED: 'Your submission was approved. Payment follows.', PAID: 'Your reward has been paid.', REJECTED: 'Your submission was not approved — open for the reason.' }[n.meta?.status] || 'Updated.', url: '#/programs', tag: 'prog-' + n.meta?.programId }),
+    DRILL_REVEAL: (n) => ({ title: '🎉 That was a Money-Hunt drill!', body: `Thank you for coming. You qualify for the ₹${n.meta?.prize} prize${n.meta?.sponsor ? ' from ' + n.meta.sponsor : ''} — results when the drill ends.`, url: '#/moneyhunt', tag: 'hunt' }),
+    DRILL_OVER: (n) => ({ title: n.meta?.cancelled ? 'Alert ended — drill cancelled' : 'That alert was a Money-Hunt drill', body: n.meta?.cancelled ? 'A real SOS took priority. Thank you for responding.' : 'Thank you for responding — every response makes the network stronger.', url: '#/moneyhunt', tag: 'hunt' }),
+    HUNT_WON: (n) => ({ title: `🏆 You won ₹${n.meta?.amount}!`, body: `${n.meta?.shared ? 'Shared prize. ' : ''}${n.meta?.sponsor ? n.meta.sponsor + ' will pay you directly. ' : ''}Open to choose how you are thanked publicly.`, url: '#/moneyhunt', tag: 'hunt' }),
+    HUNT_PAID: (n) => ({ title: `💸 ₹${n.meta?.amount} marked paid`, body: 'Confirm in the app once it reaches you.', url: '#/moneyhunt', tag: 'hunt' }),
+    PARTNER_SUBMITTED: (n) => ({ title: n.meta?.kind === 'SPONSOR' ? '🤝 New sponsor request' : '📣 New brand promotion', body: `${n.meta?.company} — review it in Admin → Community.`, url: '#/admin', tag: 'partner' }),
     ESCALATION: (n) => ({ title: '🚩 SOS needs an operator', body: `Escalation: ${String(n.meta?.type || '').replace(/_/g, ' ').toLowerCase()}. Open the operations console.`, url: '#/ops', tag: 'ops-' + n.incidentId, urgent: true }),
   };
   function queuePush(n) {
@@ -182,7 +212,7 @@ export function createServer(opts = {}) {
     // 1) SMS to the trusted contacts for the place she is at. Contacts her phone already
     //    texted are skipped; if she moves to another saved place, that place's contacts are added.
     if (sms) for (const inc of store.db.incidents) {
-      if (inc.duress || !engine.isOpen(inc)) continue;
+      if (inc.duress || inc.drill || !engine.isOpen(inc)) continue; // drills never text anyone's family
       const u = engine.user(inc.requesterId);
       if (!u || u.prefs?.serverSms === false) continue;
       const loc = engine.latestLocation(inc.id);
@@ -218,7 +248,7 @@ export function createServer(opts = {}) {
     // 1b) Automatic police connection: SMS with her live location + call bridging station ↔ her phone.
     for (const inc of store.db.incidents) {
       const pc = inc.policeConnect;
-      if (!pc || pc.jobAt || pc.status !== 'PENDING') continue;
+      if (inc.drill || !pc || pc.jobAt || pc.status !== 'PENDING') continue;
       pc.jobAt = new Date().toISOString(); store.markDirty();
       const u = engine.user(inc.requesterId);
       const loc = engine.latestLocation(inc.id);
@@ -703,7 +733,8 @@ export function createServer(opts = {}) {
     db.users = db.users.filter((u) => keep.has(u.id));
     for (const c of db.missing || []) for (const k of [c.photoKey, c.foundPhotoKey, ...(c.oldPhotoKeys || []), ...(c.sightings || []).map((x) => x.photoKey)]) if (k) { try { media.del(k); } catch {} }
     counts.missing = (db.missing || []).length;
-    for (const k of ['volunteers', 'verifications', 'incidents', 'locations', 'assignments', 'responderLocations', 'notifications', 'escalations', 'confirmations', 'transitions', 'abuseReports', 'trips', 'evidence', 'events', 'otps', 'clientErrors', 'audit', 'missing', 'khojOtps']) db[k] = [];
+    for (const k of ['volunteers', 'verifications', 'incidents', 'locations', 'assignments', 'responderLocations', 'notifications', 'escalations', 'confirmations', 'transitions', 'abuseReports', 'trips', 'evidence', 'events', 'otps', 'clientErrors', 'audit', 'missing', 'khojOtps', 'waits', 'buddyRequests', 'moneyHunts']) db[k] = [];
+    for (const pr of db.programs || []) pr.rsvps = [];
     db.eventSeq = 0; lastBroadcastSeq = 0;
     db.sessions = (db.sessions || []).filter((x) => keep.has(x.userId));
     db.devices = (db.devices || []).filter((x) => keep.has(x.userId));
@@ -791,6 +822,100 @@ export function createServer(opts = {}) {
   route('GET', '/khoj/:id/sightings/:sid/photo', ({ actor, p }) => ({ __raw: true, type: 'image/jpeg', body: media.get(engine.khojPhotoKey(actor, p.id, 'sighting', p.sid)) }), { limit: [600, 3600e3] });
   route('PATCH', '/volunteer/khoj-prefs', ({ actor, body }) => engine.setKhojPrefs(actor, body), { limit: [60, 3600e3] });
 
+  // ---------- Care: Safe Spots, Safe Wait, Report with a Buddy ----------
+  const careImg = (ph, required = true, max = 3 * 1024 * 1024) => {
+    if (!ph || !ph.data) { if (required) throw new EngineError(400, 'PHOTO_REQUIRED', 'Add a photo'); return null; }
+    const buf = Buffer.from(String(ph.data).replace(/^data:image\/\w+;base64,/, ''), 'base64');
+    if (buf.length < 200 || buf.length > max) throw new EngineError(400, 'INVALID_PHOTO', 'Photo must be under 3 MB');
+    if (!(buf[0] === 0xff && buf[1] === 0xd8) && !(buf[0] === 0x89 && buf[1] === 0x50)) throw new EngineError(400, 'INVALID_PHOTO', 'Use a JPEG or PNG photo');
+    return media.put(buf);
+  };
+  const withPhoto = (photo, fn, required = true) => { const k = careImg(photo, required); try { return fn(k); } catch (e) { if (k) media.del(k); throw e; } };
+  const raw = (key) => ({ __raw: true, type: 'image/jpeg', body: media.get(key) });
+  const bridgeCall = async (t, label) => {
+    if (!voice) throw new EngineError(503, 'NO_VOICE', 'Calling through the app is not set up yet — use the messages below');
+    if (!t.her || !t.volunteer) throw new EngineError(409, 'NO_PHONE', 'A phone number is missing');
+    const r = await voice.bridge({ first: t.volunteer, second: t.her, message: `Beti Bachao ${label}. Connecting you now.` });
+    if (!r.ok) throw new EngineError(502, 'CALL_FAILED', 'The call could not be placed. Use the messages below.');
+    return { ok: true };
+  };
+  route('GET', '/care/spots', ({ actor, q }) => engine.nearSafeSpots(actor, { lat: q.get('lat'), lng: q.get('lng'), km: q.get('km') }));
+  route('POST', '/care/spots', ({ actor, body }) => withPhoto(body.photo, (photoKey) => engine.addSafeSpot(actor, { ...body, photoKey }), false), { maxBody: 4 * 1024 * 1024, limit: [30, 3600e3] });
+  route('POST', '/care/spots/import', ({ actor, body }) => engine.importSafeSpots(actor, body), { maxBody: 2 * 1024 * 1024 });
+  route('POST', '/care/spots/:id/verify', ({ actor, p, body }) => withPhoto(body.photo, (photoKey) => engine.verifySafeSpot(actor, p.id, { ...body, photoKey })), { maxBody: 4 * 1024 * 1024, limit: [60, 3600e3] });
+  route('POST', '/care/spots/:id/flag', ({ actor, p, body }) => engine.flagSafeSpot(actor, p.id, body), { limit: [20, 3600e3] });
+  route('POST', '/care/spots/:id/admin', ({ actor, p, body }) => engine.adminSafeSpot(actor, p.id, body));
+  route('GET', '/care/spots/:id/photo', ({ actor, p }) => raw(engine.spotPhotoKey(actor, p.id)), { limit: [600, 3600e3] });
+  route('GET', '/care/wait', ({ actor }) => engine.mySafeWait(actor));
+  route('POST', '/care/wait', ({ actor, body }) => engine.startSafeWait(actor, body), { limit: [20, 3600e3] });
+  route('GET', '/care/wait/:id', ({ actor, p }) => ({ wait: engine.waitView(actor, engine.wait(p.id)) }));
+  route('POST', '/care/wait/:id/location', ({ actor, p, body }) => engine.waitLocation(actor, p.id, body), { limit: [600, 3600e3] });
+  route('POST', '/care/wait/:id/accept', ({ actor, p }) => engine.acceptSafeWait(actor, p.id));
+  route('POST', '/care/wait/:id/leave', ({ actor, p, body }) => engine.leaveSafeWait(actor, p.id, body));
+  route('POST', '/care/wait/:id/end', ({ actor, p, body }) => engine.endSafeWait(actor, p.id, body));
+  route('POST', '/care/wait/:id/extend', ({ actor, p, body }) => engine.extendSafeWait(actor, p.id, body));
+  route('POST', '/care/wait/:id/message', ({ actor, p, body }) => engine.waitMessage(actor, p.id, body), { limit: [120, 3600e3] });
+  route('POST', '/care/wait/:id/call', async ({ actor, p }) => bridgeCall(engine.waitCallTargets(actor, p.id), 'Safe Wait'), { limit: [10, 3600e3] });
+  route('GET', '/care/wait-requests', ({ actor }) => engine.waitRequestsFor(actor));
+  route('GET', '/care/buddy', ({ actor }) => engine.buddyList(actor));
+  route('POST', '/care/buddy', ({ actor, body }) => engine.requestBuddy(actor, body), { limit: [10, 3600e3] });
+  route('GET', '/care/buddy/:id', ({ actor, p }) => ({ request: engine.buddyView(actor, engine.buddy(p.id)) }));
+  route('POST', '/care/buddy/:id/accept', ({ actor, p }) => engine.acceptBuddy(actor, p.id));
+  route('POST', '/care/buddy/:id/update', ({ actor, p, body }) => engine.updateBuddy(actor, p.id, body));
+  route('POST', '/care/buddy/:id/message', ({ actor, p, body }) => engine.buddyMessage(actor, p.id, body), { limit: [120, 3600e3] });
+  route('POST', '/care/buddy/:id/call', async ({ actor, p }) => bridgeCall(engine.buddyCallTargets(actor, p.id), 'reporting buddy'), { limit: [10, 3600e3] });
+  route('GET', '/care/overview', ({ actor }) => engine.careAdminOverview(actor));
+  route('PATCH', '/volunteer/gender', ({ actor, body }) => engine.setVolunteerGender(actor, body));
+  route('GET', '/admin/volunteer-skills', ({ actor }) => engine.careSkillsList(actor));
+  route('PATCH', '/admin/volunteers/:id/skills', ({ actor, p, body }) => engine.setVolunteerSkills(actor, p.id, body));
+
+  // ---------- Community: Discord, programs, Money-Hunt, partners, promotions ----------
+  route('GET', '/community/volunteer', ({ actor }) => engine.volunteerCommunity(actor));
+  route('PATCH', '/admin/community', ({ actor, body }) => engine.setCommunitySettings(actor, body));
+  route('GET', '/admin/community', ({ actor }) => { engine.requireRole(actor, 'admin'); return { ...engine.community() }; });
+  route('GET', '/programs', ({ actor, q }) => engine.listPrograms(actor, { past: q.get('past') === '1' }));
+  route('POST', '/programs', ({ actor, body }) => engine.saveProgram(actor, null, body));
+  route('PATCH', '/programs/:id', ({ actor, p, body }) => engine.saveProgram(actor, p.id, body));
+  route('POST', '/programs/:id/cancel', ({ actor, p, body }) => engine.cancelProgram(actor, p.id, body));
+  route('POST', '/programs/:id/rsvp', ({ actor, p, body }) => engine.rsvpProgram(actor, p.id, body), { limit: [60, 3600e3] });
+  route('POST', '/programs/:id/submit', ({ actor, p, body }) => engine.submitProgramTask(actor, p.id, body), { limit: [20, 3600e3] });
+  route('POST', '/programs/:id/participants/:uid', ({ actor, p, body }) => engine.reviewProgramParticipant(actor, p.id, p.uid, body));
+  route('GET', '/me/earnings', ({ actor }) => engine.myEarnings(actor));
+  route('GET', '/public/programs', () => engine.publicPrograms(), { auth: false });
+  route('GET', '/public/moneyhunt', () => engine.publicMoneyHunt(), { auth: false });
+  route('GET', '/moneyhunt', ({ actor }) => engine.volunteerMoneyHunt(actor));
+  route('GET', '/admin/moneyhunts', ({ actor }) => engine.listMoneyHunts(actor));
+  route('POST', '/admin/moneyhunts', ({ actor, body }) => { const r = engine.startMoneyHunt(actor, body); setImmediate(() => { try { sideJobs(); store.flush(); } catch (e) { console.error('[hunt]', e); } }); return r; }, { limit: [20, 3600e3] });
+  route('POST', '/admin/moneyhunts/:id/arrival', ({ actor, p, body }) => engine.confirmHuntArrival(actor, p.id, body));
+  route('POST', '/admin/moneyhunts/:id/end', ({ actor, p, body }) => engine.endMoneyHunt(actor, p.id, body));
+  route('POST', '/moneyhunt/:id/consent', ({ actor, p, body }) => engine.setWinnerConsent(actor, p.id, body));
+  route('POST', '/moneyhunt/:id/received', ({ actor, p }) => engine.setWinnerPay(actor, p.id, actor.id, { status: 'RECEIVED' }));
+  route('POST', '/admin/moneyhunts/:id/winners/:vid/paid', ({ actor, p, body }) => engine.setWinnerPay(actor, p.id, p.vid, { status: 'PAID', payRef: body.payRef }));
+  route('GET', '/admin/moneyhunts/:id/winners/:vid/kit', ({ actor, p }) => engine.socialKit(actor, p.id, p.vid));
+  // Sponsor & brand forms on the website: a normal form; the browser sends it as JSON.
+  route('POST', '/public/partners', ({ req, body }) => {
+    const logoKey = careImg(body.logo, false, 1024 * 1024);
+    const imageKeys = [];
+    try {
+      for (const im of (Array.isArray(body.images) ? body.images : []).slice(0, 4)) imageKeys.push(careImg(im, true, 2 * 1024 * 1024));
+      return engine.submitPartner({ ...body, logoKey, imageKeys }, { ipHash: sha256('partner:' + ip(req)) });
+    } catch (e) { for (const k of [logoKey, ...imageKeys]) if (k) media.del(k); throw e; }
+  }, { auth: false, maxBody: 12 * 1024 * 1024, limit: [10, 3600e3] });
+  route('POST', '/public/partners/status', ({ body }) => engine.partnerStatus(body.ref, body.email), { auth: false, limit: [30, 3600e3] });
+  route('GET', '/admin/submissions', ({ actor }) => engine.listSubmissions(actor));
+  route('POST', '/admin/submissions/:id/review', ({ actor, p, body }) => engine.reviewSubmission(actor, p.id, body));
+  route('GET', '/admin/sponsors', ({ actor }) => engine.sponsorsAdmin(actor));
+  route('POST', '/admin/sponsors', ({ actor, body }) => withPhoto(body.logo, (logoKey) => engine.saveSponsor(actor, null, { ...body, logoKey }), false), { maxBody: 2 * 1024 * 1024 });
+  route('PATCH', '/admin/sponsors/:id', ({ actor, p, body }) => withPhoto(body.logo, (logoKey) => engine.saveSponsor(actor, p.id, { ...body, logoKey }), false), { maxBody: 2 * 1024 * 1024 });
+  route('GET', '/public/sponsors/:id/logo', ({ p }) => { const s = (store.db.sponsors || []).find((x) => x.id === p.id && x.status === 'ACTIVE'); if (!s?.logoKey) throw new EngineError(404, 'NOT_FOUND'); return raw(s.logoKey); }, { auth: false, limit: [2000, 3600e3] });
+  route('GET', '/promotions', ({ actor, q }) => engine.promotionsFor(actor, { placement: q.get('placement') === 'BANNER' ? 'BANNER' : 'OFFERS' }));
+  route('POST', '/promotions/:id/event', ({ actor, p, body }) => engine.promotionEvent(actor, p.id, body), { limit: [600, 3600e3] });
+  route('GET', '/promotions/:id/image/:i', ({ p }) => raw(engine.promoImageKey(p.id, p.i)), { auth: false, limit: [3000, 3600e3] });
+  route('GET', '/admin/promotions', ({ actor }) => engine.listPromotionsAdmin(actor));
+  route('POST', '/admin/promotions', ({ actor, body }) => { const keys = []; try { for (const im of (body.images || []).slice(0, 4)) keys.push(careImg(im, true, 2 * 1024 * 1024)); return engine.savePromotion(actor, null, { ...body, imageKeys: keys }); } catch (e) { for (const k of keys) media.del(k); throw e; } }, { maxBody: 10 * 1024 * 1024 });
+  route('PATCH', '/admin/promotions/:id', ({ actor, p, body }) => { const keys = []; try { for (const im of (body.images || []).slice(0, 4)) keys.push(careImg(im, true, 2 * 1024 * 1024)); return engine.savePromotion(actor, p.id, { ...body, imageKeys: keys }); } catch (e) { for (const k of keys) media.del(k); throw e; } }, { maxBody: 10 * 1024 * 1024 });
+  route('POST', '/admin/promotions/:id/action', ({ actor, p, body }) => engine.promotionAction(actor, p.id, body));
+
   route('GET', '/volunteer/profile', ({ actor }) => engine.volunteerProfile(actor));
   route('PATCH', '/volunteer/availability', ({ actor, body }) => engine.setAvailability(actor, body), { limit: [120, 600e3] });
   route('POST', '/volunteer/training', ({ actor, body }) => engine.completeTraining(actor, body));
@@ -871,7 +996,7 @@ export function createServer(opts = {}) {
       res.on('finish', () => { if (env.ACCESS_LOG === 'off' || (url.pathname === '/api/v1/health' && res.statusCode < 400)) return; console.log(JSON.stringify({ level: res.statusCode >= 500 ? 'error' : res.statusCode >= 400 ? 'warn' : 'info', type: 'http', rid, method: req.method, path: url.pathname.replace(/[0-9a-f]{8}-[0-9a-f-]{27,}/g, ':id').replace(/\/[a-f0-9]{32}$/, '/:token'), status: res.statusCode, ms: Number((process.hrtime.bigint() - t0) / 1000000n) })); });
     }
     if (/^\/[ts]\/[a-f0-9]{32}$/.test(url.pathname)) return serveStatic(req, res, '/track.html');
-    if (['/privacy', '/delete-account', '/download', '/about', '/vision', '/press', '/contact'].includes(url.pathname)) return serveStatic(req, res, url.pathname + '.html');
+    if (['/privacy', '/delete-account', '/download', '/about', '/vision', '/press', '/contact', '/partners'].includes(url.pathname)) return serveStatic(req, res, url.pathname + '.html');
     // Short, permanent link to the newest Android app (fixed destination: our own GitHub release).
     if (url.pathname === '/apk') { res.writeHead(302, { Location: env.APK_URL || 'https://github.com/vjitintech/Beti-Bachao/releases/download/android-latest/BetiBachao24x7.apk', 'Cache-Control': 'no-store' }); return res.end(); }
     // Uptime monitors (UptimeRobot etc.) often probe /health with HEAD — answer like the API health check.
