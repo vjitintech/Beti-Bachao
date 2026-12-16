@@ -119,7 +119,6 @@ test('Report with a Buddy: trained women buddies only, messages, done, rating', 
     assert.equal(acc.body.request.status, 'MATCHED'); assert.equal(acc.body.request.note, 'Want help filing at I Town PS');
     await W.user.call('POST', `/care/buddy/${id}/message`, { text: 'See you at 10' });
     assert.equal((await W.meena.call('GET', `/care/buddy/${id}`)).body.request.messages[0].text, 'See you at 10');
-    assert.equal((await W.user.call('POST', `/care/buddy/${id}/call`)).body.error.code, 'NO_VOICE');
     await W.meena.call('POST', `/care/buddy/${id}/update`, { action: 'DONE' });
     const rate = await W.user.call('POST', `/care/buddy/${id}/update`, { action: 'RATE', stars: 5 });
     assert.equal(rate.body.request.rating.stars, 5);

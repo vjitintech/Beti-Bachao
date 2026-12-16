@@ -23,7 +23,7 @@ What these features do, how each one works, and where its rules live. They are a
 ## Safe Wait (replaces Night Drop)
 1. She picks a time (15/30/45/60 min) and how she wants a volunteer: on a call, in person, or none (timer only).
 2. **Who is asked:** volunteers with the Safe Wait badge within 3 km. Women volunteers are asked first; if she allowed it, men are asked after 90 seconds.
-3. **What the volunteer sees:** the first volunteer to accept sees her first name and live location for this wait only. The two can message each other or be connected by a masked call (needs `VOICE_PROVIDER`).
+3. **What the volunteer sees:** the first volunteer to accept sees her first name and live location for this wait only. The two talk through in-app messages; neither sees the other's phone number.
 4. **When the time is up:** she is asked "Are you safe?". No answer in 2 minutes starts a normal SOS with her last location.
 5. **If nobody accepts:** after 5 minutes with no volunteer, operators are told.
 6. A volunteer on a Safe Wait still receives SOS alerts. A real SOS always comes first.

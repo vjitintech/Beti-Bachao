@@ -128,7 +128,6 @@ export function initCare(c) {
       <section class="card care-timer"><div class="care-big" data-live="ack-countdown" data-deadline="${esc(w.dueAt)}">${esc(mins(left))}</div><div class="small">left · ${esc(w.waitingFor || 'waiting for your ride')}</div></section>
       ${w.mode === 'NONE' ? '' : w.companion ? `<section class="card"><h2>💜 ${esc(w.companion.name)} is with you</h2>
           <p class="small">Verified volunteer${w.companion.rating ? ` · ${esc(w.companion.rating)}★` : ''}${w.companion.distanceKm != null ? ` · ${esc(w.companion.distanceKm)} km away` : ''}</p>
-          <button class="btn btn-secondary" data-act="wait-call" data-id="${esc(w.id)}">📞 Call through the app</button>
           ${msgs(w.messages, 'her')}${msgForm('wait', w.id)}</section>`
         : `<section class="card"><h2>Finding a volunteer…</h2><p class="small">${w.alertedCount ? `${w.alertedCount} trained volunteer(s) nearby have been asked.` : 'No trained volunteer is free near you right now — operators have been told.'} Stay in a lit, busy place.</p>${msgs(w.messages, 'her')}</section>`}
       ${w.spot ? `<h2>Nearest Safe Spot</h2>${spotCard(w.spot)}` : ''}
@@ -148,7 +147,6 @@ export function initCare(c) {
       <section class="card care-timer"><div class="care-big" data-live="ack-countdown" data-deadline="${esc(w.dueAt)}">${esc(mins(w.secondsLeft))}</div><div class="small">left · ${esc(w.waitingFor || 'waiting for her ride')}</div></section>
       ${w.location ? googleMap(w.location, 'Her location', 'wait-' + w.id) + `<a class="btn btn-primary" href="${dir(w.location)}" target="_blank" rel="noopener">🧭 Directions to her</a>` : ''}
       ${w.spot ? `<p class="small">Nearest Safe Spot: <b>${esc(w.spot.name)}</b> (${esc(w.spot.distanceKm)} km from her)</p>` : ''}
-      <button class="btn btn-secondary" data-act="wait-call" data-id="${esc(w.id)}">📞 Call her through the app</button>
       ${msgs(w.messages, 'volunteer')}${msgForm('wait', w.id)}
       <button class="btn btn-ghost" data-act="wait-leave" data-id="${esc(w.id)}">I have to leave</button>`);
     return shell(`<a href="#/care" class="small">← Care requests</a><h1>Safe Wait</h1><p class="card">${w.outcome === 'SAFE' ? '💚 She reached safely. Thank you.' : w.outcome === 'SOS' ? '🚨 It became an SOS — check your SOS alerts.' : 'This Safe Wait has ended.'}</p>`);
@@ -196,7 +194,7 @@ export function initCare(c) {
     const steps = `<details class="card"><summary>What to know</summary><ul class="small">${T.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ul></details>`;
     if (r.role === 'her') return shell(`${head}
       ${r.status === 'REQUESTED' ? `<p class="card">${r.alertedCount ? `${r.alertedCount} trained buddy(s) asked. You'll be told when one accepts.` : 'No trained buddy is free near you yet — our operators will follow up.'}</p>` : ''}
-      ${r.buddy ? `<section class="card"><h2>Your buddy: ${esc(r.buddy.name)}</h2>${r.buddy.rating ? `<p class="small">${esc(r.buddy.rating)}★</p>` : ''}${r.status === 'MATCHED' ? `<button class="btn btn-secondary" data-act="buddy-call" data-id="${esc(r.id)}">📞 Call through the app</button>${msgs(r.messages, 'her')}${msgForm('buddy', r.id)}<button class="btn btn-primary" data-act="buddy-done" data-id="${esc(r.id)}">Mark as done</button>` : ''}</section>` : ''}
+      ${r.buddy ? `<section class="card"><h2>Your buddy: ${esc(r.buddy.name)}</h2>${r.buddy.rating ? `<p class="small">${esc(r.buddy.rating)}★</p>` : ''}${r.status === 'MATCHED' ? `${msgs(r.messages, 'her')}${msgForm('buddy', r.id)}<button class="btn btn-primary" data-act="buddy-done" data-id="${esc(r.id)}">Mark as done</button>` : ''}</section>` : ''}
       ${r.status === 'DONE' && !r.rating ? `<form class="card form" data-form="buddy-rate" data-id="${esc(r.id)}"><h2>How was your buddy?</h2><label>Stars<select name="stars"><option>5</option><option>4</option><option>3</option><option>2</option><option>1</option></select></label><label class="check"><input type="checkbox" name="feltUnsafe"> I felt unsafe with this buddy (confidential — the trust team reviews it)</label><label>Comment<input name="comment" maxlength="300"></label><button class="btn btn-primary">Send</button></form>` : ''}
       ${steps}
       ${['REQUESTED', 'MATCHED'].includes(r.status) ? `<button class="btn btn-ghost" data-act="buddy-cancel" data-id="${esc(r.id)}">Cancel request</button>` : ''}`);
@@ -205,7 +203,7 @@ export function initCare(c) {
       <p class="small">Meet only at the office itself or a public place — never at a home. Never take her statement or speak for her.</p>`);
     return shell(`${head}
       <section class="card"><h2>${esc(r.herName)}</h2>${r.meetPlace ? `<p>Meet at: <b>${esc(r.meetPlace)}</b></p>` : ''}${r.note ? `<p class="small">“${esc(r.note)}”</p>` : ''}
-      ${r.status === 'MATCHED' ? `<button class="btn btn-secondary" data-act="buddy-call" data-id="${esc(r.id)}">📞 Call through the app</button>${msgs(r.messages, 'buddy')}${msgForm('buddy', r.id)}<div class="row"><button class="btn btn-primary" data-act="buddy-done" data-id="${esc(r.id)}">Mark as done</button><button class="btn btn-ghost" data-act="buddy-cancel" data-id="${esc(r.id)}">I can't make it</button></div>` : ''}</section>${steps}`);
+      ${r.status === 'MATCHED' ? `${msgs(r.messages, 'buddy')}${msgForm('buddy', r.id)}<div class="row"><button class="btn btn-primary" data-act="buddy-done" data-id="${esc(r.id)}">Mark as done</button><button class="btn btn-ghost" data-act="buddy-cancel" data-id="${esc(r.id)}">I can't make it</button></div>` : ''}</section>${steps}`);
   }
 
   // ---------------- hub ----------------
@@ -237,13 +235,11 @@ export function initCare(c) {
       try { const d = await ask('Your ride is here?', '<label>Vehicle number (optional)<input name="vehicle" maxlength="20" autocapitalize="characters"></label>', "Yes, I'm safe"); if (!d) return; await api().req('POST', `/care/wait/${el.dataset.id}/end`, { safe: true, vehicle: d.vehicle }); toast('Safe travels 💚', 'ok'); reload(); } catch (e) { quiet(e); }
     },
     async 'wait-extend'(el) { try { await api().req('POST', `/care/wait/${el.dataset.id}/extend`, { minutes: 15 }); toast('15 more minutes', 'ok'); reload(); } catch (e) { quiet(e); } },
-    async 'wait-call'(el) { try { await api().req('POST', `/care/wait/${el.dataset.id}/call`, {}); toast('Calling — both phones will ring', 'ok'); } catch (e) { quiet(e); } },
     async 'wait-accept'(el) { try { await api().req('POST', `/care/wait/${el.dataset.id}/accept`, {}); toast('Thank you — open the chat and call her', 'ok'); reload(); } catch (e) { quiet(e); } },
     async 'wait-leave'(el) { try { const d = await ask('Leave this Safe Wait?', '<p>She will be told, and another volunteer will be asked.</p><label>Reason<input name="reason" maxlength="120"></label>', 'Leave'); if (!d) return; await api().req('POST', `/care/wait/${el.dataset.id}/leave`, d); go('#/care'); } catch (e) { quiet(e); } },
     async 'buddy-accept'(el) { try { await api().req('POST', `/care/buddy/${el.dataset.id}/accept`, {}); toast('Thank you — message her to plan', 'ok'); reload(); } catch (e) { quiet(e); } },
     async 'buddy-done'(el) { try { await api().req('POST', `/care/buddy/${el.dataset.id}/update`, { action: 'DONE' }); reload(); } catch (e) { quiet(e); } },
     async 'buddy-cancel'(el) { try { if (!(await ask('Cancel?', '<p>Are you sure?</p>', 'Yes, cancel'))) return; await api().req('POST', `/care/buddy/${el.dataset.id}/update`, { action: 'CANCEL' }); reload(); } catch (e) { quiet(e); } },
-    async 'buddy-call'(el) { try { await api().req('POST', `/care/buddy/${el.dataset.id}/call`, {}); toast('Calling — both phones will ring', 'ok'); } catch (e) { quiet(e); } },
   };
   const busy = (f, on) => { const b = f.querySelector('button:not([type=button])'); if (b) { b.disabled = on; } };
   const forms = {

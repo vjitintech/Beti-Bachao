@@ -115,7 +115,7 @@ export function createServer(opts = {}) {
     KHOJ_CLOSED: (n) => ({ title: 'Khoj case closed', body: n.meta?.outcome === 'SAFE_UNDISCLOSED' ? 'Your child is safe. The police can tell you more.' : 'Open the app for details.', url: `#/khoj/${n.meta?.caseId}`, tag: 'khoj-' + n.meta?.caseId }),
     // ---- Safe Wait, Report with a Buddy, Safe Spots ----
     WAIT_REQUEST: (n) => ({ title: '🫂 A woman is waiting alone near you', body: `She is ${n.meta?.distanceKm} km away and wants a volunteer ${n.meta?.mode === 'IN_PERSON' ? 'with her' : 'on a call'} until her ride comes. Tap to help.`, url: `#/care/wait/${n.meta?.waitId}`, tag: 'wait-' + n.meta?.waitId, urgent: true }),
-    WAIT_COMPANION: (n) => ({ title: `💜 ${n.meta?.name} is with you`, body: 'A verified volunteer accepted your Safe Wait. Open to see them and call through the app.', url: '#/care/wait', tag: 'wait' }),
+    WAIT_COMPANION: (n) => ({ title: `💜 ${n.meta?.name} is with you`, body: 'A verified volunteer accepted your Safe Wait. Open the app to message them.', url: '#/care/wait', tag: 'wait' }),
     WAIT_COMPANION_LEFT: () => ({ title: 'Your volunteer had to leave', body: 'We are finding another one. Stay at the Safe Spot. Call 112 if you feel unsafe.', url: '#/care/wait', tag: 'wait', urgent: true }),
     WAIT_TAKEN: () => ({ title: 'Safe Wait covered', body: 'Another volunteer is with her. Thank you for being ready.', url: '#/care', tag: 'wait' }),
     WAIT_ENDED: (n) => ({ title: n.meta?.outcome === 'SOS' ? '🚨 Safe Wait became an SOS' : 'Safe Wait ended', body: n.meta?.outcome === 'SOS' ? 'She did not answer. A full SOS has started — check your SOS alerts.' : 'You can stand down. Thank you.', url: '#/care', tag: 'wait' }),
@@ -832,13 +832,6 @@ export function createServer(opts = {}) {
   };
   const withPhoto = (photo, fn, required = true) => { const k = careImg(photo, required); try { return fn(k); } catch (e) { if (k) media.del(k); throw e; } };
   const raw = (key) => ({ __raw: true, type: 'image/jpeg', body: media.get(key) });
-  const bridgeCall = async (t, label) => {
-    if (!voice) throw new EngineError(503, 'NO_VOICE', 'Calling through the app is not set up yet — use the messages below');
-    if (!t.her || !t.volunteer) throw new EngineError(409, 'NO_PHONE', 'A phone number is missing');
-    const r = await voice.bridge({ first: t.volunteer, second: t.her, message: `Beti Bachao ${label}. Connecting you now.` });
-    if (!r.ok) throw new EngineError(502, 'CALL_FAILED', 'The call could not be placed. Use the messages below.');
-    return { ok: true };
-  };
   route('GET', '/care/spots', ({ actor, q }) => engine.nearSafeSpots(actor, { lat: q.get('lat'), lng: q.get('lng'), km: q.get('km') }));
   route('POST', '/care/spots', ({ actor, body }) => withPhoto(body.photo, (photoKey) => engine.addSafeSpot(actor, { ...body, photoKey }), false), { maxBody: 4 * 1024 * 1024, limit: [30, 3600e3] });
   route('POST', '/care/spots/import', ({ actor, body }) => engine.importSafeSpots(actor, body), { maxBody: 2 * 1024 * 1024 });
@@ -855,7 +848,6 @@ export function createServer(opts = {}) {
   route('POST', '/care/wait/:id/end', ({ actor, p, body }) => engine.endSafeWait(actor, p.id, body));
   route('POST', '/care/wait/:id/extend', ({ actor, p, body }) => engine.extendSafeWait(actor, p.id, body));
   route('POST', '/care/wait/:id/message', ({ actor, p, body }) => engine.waitMessage(actor, p.id, body), { limit: [120, 3600e3] });
-  route('POST', '/care/wait/:id/call', async ({ actor, p }) => bridgeCall(engine.waitCallTargets(actor, p.id), 'Safe Wait'), { limit: [10, 3600e3] });
   route('GET', '/care/wait-requests', ({ actor }) => engine.waitRequestsFor(actor));
   route('GET', '/care/buddy', ({ actor }) => engine.buddyList(actor));
   route('POST', '/care/buddy', ({ actor, body }) => engine.requestBuddy(actor, body), { limit: [10, 3600e3] });
@@ -863,7 +855,6 @@ export function createServer(opts = {}) {
   route('POST', '/care/buddy/:id/accept', ({ actor, p }) => engine.acceptBuddy(actor, p.id));
   route('POST', '/care/buddy/:id/update', ({ actor, p, body }) => engine.updateBuddy(actor, p.id, body));
   route('POST', '/care/buddy/:id/message', ({ actor, p, body }) => engine.buddyMessage(actor, p.id, body), { limit: [120, 3600e3] });
-  route('POST', '/care/buddy/:id/call', async ({ actor, p }) => bridgeCall(engine.buddyCallTargets(actor, p.id), 'reporting buddy'), { limit: [10, 3600e3] });
   route('GET', '/care/overview', ({ actor }) => engine.careAdminOverview(actor));
   route('PATCH', '/volunteer/gender', ({ actor, body }) => engine.setVolunteerGender(actor, body));
   route('GET', '/admin/volunteer-skills', ({ actor }) => engine.careSkillsList(actor));

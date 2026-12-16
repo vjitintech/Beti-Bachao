@@ -2,7 +2,7 @@
 // (a volunteer stays with her until her ride arrives) and Report with a Buddy.
 // Everything here is additive: SOS dispatch, trips and Khoj are untouched; a Safe Wait that
 // is not answered starts an ordinary SOS through createIncident().
-import { haversineKm, isValidLatLng } from './geo.js?v=mxpno312';
+import { haversineKm, isValidLatLng } from './geo.js?v=mxpor49z';
 
 export const CARE = Object.freeze({
   SPOT_RADIUS_M: 100,          // a volunteer must be this close to propose or verify a pharmacy
@@ -318,12 +318,7 @@ export const careMethods = {
     const { u } = this.careVolunteer(actor);
     return { items: (this.db.waits || []).filter((w) => (w.alerted.includes(u.id) || w.companionId === u.id) && (w.status === 'ACTIVE' || this.now() - Date.parse(w.endedAt) < 1800e3)).slice(-10).reverse().map((w) => this.waitView(actor, w)) };
   },
-  waitCallTargets(actor, id) {
-    const w = this.wait(id);
-    if (w.status !== 'ACTIVE' || !w.companionId) this.fail(409, 'NO_COMPANION', 'No volunteer is with you yet');
-    if (actor?.id !== w.userId && actor?.id !== w.companionId) this.fail(403, 'FORBIDDEN');
-    return { her: this.user(w.userId)?.phone || null, volunteer: this.user(w.companionId)?.phone || null, ref: w.id };
-  },
+
   careTick(now = this.now()) {
     const changed = [];
     for (const w of this.db.waits || []) {
@@ -457,12 +452,7 @@ export const careMethods = {
     else this.fail(403, 'FORBIDDEN');
     return { items: list.slice(-30).reverse().map((r) => this.buddyView(actor, r)) };
   },
-  buddyCallTargets(actor, id) {
-    const r = this.buddy(id);
-    if (r.status !== 'MATCHED') this.fail(409, 'NOT_MATCHED');
-    if (actor?.id !== r.userId && actor?.id !== r.buddyId) this.fail(403, 'FORBIDDEN');
-    return { her: this.user(r.userId)?.phone || null, volunteer: this.user(r.buddyId)?.phone || null, ref: r.id };
-  },
+
   careAdminOverview(actor) {
     this.requireRole(actor, 'operator', 'admin');
     return {
