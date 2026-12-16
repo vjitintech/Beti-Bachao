@@ -1,6 +1,6 @@
 // Community screens: programs & events (free or paid), Money-Hunt (volunteer + admin),
 // offers & promotions, sponsors, partner submissions, Discord link, admin community tab.
-import { readPhoto } from './care-ui.js?v=mxpor49z';
+import { readPhoto } from './care-ui.js?v=mxpp3cg1';
 
 export function initCommunity(c) {
   const { st, esc, toast, modal, showErr, go, render, geo, shell, pretty } = c;
@@ -191,11 +191,11 @@ export function initCommunity(c) {
         <label class="full">Address<input name="address"></label>
         <label>Map pin (lat, lng)<input name="pin" required placeholder="15.8281, 78.0373"></label><label>Owner who agreed<input name="ownerName"></label>
         <label class="check full"><input type="checkbox" name="is24x7" required> Open 24 hours, 7 days</label>
-        <p class="small full">An admin-added spot still needs one volunteer to verify it in person (with a photo) before women see it.</p>
+        <p class="small full">Your approval is the verification: a pharmacy you add here is shown to women at once. Pharmacies proposed by volunteers wait below for your approval.</p>
         <button class="btn btn-primary">Add</button></form>
       <form class="card form" data-form="spot-import"><h2>Import CSV</h2><p class="small">Columns: name,address,lat,lng,phone,ownerName,is24x7</p><textarea name="csv" rows="4" placeholder="name,address,lat,lng,phone,ownerName,is24x7"></textarea><button class="btn btn-secondary">Import</button></form>
-      <table class="table"><thead><tr><th>Pharmacy</th><th>Status</th><th>Checks</th><th>Flags</th><th></th></tr></thead><tbody>${items.map((s) => `<tr><td><b>${esc(s.name)}</b><div class="small">${esc(s.address || '')}${s.ownerName ? ' · owner ' + esc(s.ownerName) : ''}</div></td><td>${esc(pretty(s.status))}</td><td>${s.verifications}${s.adminApproved ? ' + admin' : ''}</td><td>${s.flags}${s.flagReasons?.length ? ' (' + esc(s.flagReasons.join(', ')) + ')' : ''}</td><td class="row wrap">
-        ${!s.adminApproved || s.status === 'NEEDS_RECHECK' ? `<button class="btn btn-secondary btn-sm" data-act="spot-admin" data-id="${esc(s.id)}" data-a="APPROVE">Approve</button>` : ''}
+      <table class="table"><thead><tr><th>Pharmacy</th><th>Status</th><th>Proposed by</th><th>Flags</th><th></th></tr></thead><tbody>${items.map((s) => `<tr><td><b>${esc(s.name)}</b><div class="small">${esc(s.address || '')}${s.ownerName ? ' · owner ' + esc(s.ownerName) : ''}</div></td><td>${esc(pretty(s.status))}</td><td>${esc(s.proposedBy || '')}</td><td>${s.flags}${s.flagReasons?.length ? ' (' + esc(s.flagReasons.join(', ')) + ')' : ''}</td><td class="row wrap">
+        ${!s.adminApproved || s.status === 'NEEDS_RECHECK' ? `<button class="btn btn-primary btn-sm" data-act="spot-admin" data-id="${esc(s.id)}" data-a="APPROVE">Approve — verified</button>` : `<button class="btn btn-ghost btn-sm" data-act="spot-admin" data-id="${esc(s.id)}" data-a="UNAPPROVE">Withdraw approval</button>`}
         ${s.status === 'HIDDEN' ? `<button class="btn btn-ghost btn-sm" data-act="spot-admin" data-id="${esc(s.id)}" data-a="RESTORE">Restore</button>` : `<button class="btn btn-ghost btn-sm" data-act="spot-admin" data-id="${esc(s.id)}" data-a="HIDE">Hide</button>`}</td></tr>`).join('') || '<tr><td colspan="5">No Safe Spots yet.</td></tr>'}</tbody></table>`;
   }
   async function adminSkills() {
@@ -334,7 +334,7 @@ export function initCommunity(c) {
         st.editProgram = null; toast('Saved — it now shows in the right profiles', 'ok'); reload();
       } catch (e) { quiet(e); } finally { busy(f, false); }
     },
-    async 'spot-admin-add'(f) { try { const p = pin(f.pin.value); if (!p) throw new Error('Enter the map pin as lat, lng'); await api().req('POST', '/care/spots', { name: f.name.value, phone: f.phone.value, address: f.address.value, ownerName: f.ownerName.value, is24x7: f.is24x7.checked, location: p }); toast('Added — a volunteer must verify it in person', 'ok'); reload(); } catch (e) { quiet(e); } },
+    async 'spot-admin-add'(f) { try { const p = pin(f.pin.value); if (!p) throw new Error('Enter the map pin as lat, lng'); await api().req('POST', '/care/spots', { name: f.name.value, phone: f.phone.value, address: f.address.value, ownerName: f.ownerName.value, is24x7: f.is24x7.checked, location: p }); toast('Added — women can see it now', 'ok'); reload(); } catch (e) { quiet(e); } },
     async 'spot-import'(f) {
       try {
         const lines = f.csv.value.trim().split(/\r?\n/).filter(Boolean);

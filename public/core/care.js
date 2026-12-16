@@ -2,11 +2,10 @@
 // (a volunteer stays with her until her ride arrives) and Report with a Buddy.
 // Everything here is additive: SOS dispatch, trips and Khoj are untouched; a Safe Wait that
 // is not answered starts an ordinary SOS through createIncident().
-import { haversineKm, isValidLatLng } from './geo.js?v=mxpor49z';
+import { haversineKm, isValidLatLng } from './geo.js?v=mxpp3cg1';
 
 export const CARE = Object.freeze({
   SPOT_RADIUS_M: 100,          // a volunteer must be this close to propose or verify a pharmacy
-  SPOT_VERIFICATIONS: 2,       // distinct volunteers (admin approval counts as one)
   SPOT_RECHECK_DAYS: 90,
   SPOT_FLAGS_TO_HIDE: 2,
   WAIT_RADIUS_KM: 3,
@@ -55,11 +54,11 @@ export const careMethods = {
 
   // ---------------- Safe Spots ----------------
   spot(id) { const s = (this.db.safeSpots ||= []).find((x) => x.id === id); if (!s) this.fail(404, 'NOT_FOUND', 'Safe Spot not found'); return s; },
+  // The admin's approval is the verification: an approved 24x7 pharmacy is shown to women.
   spotRefresh(s) {
-    const n = new Set(s.verifications.map((x) => x.by)).size + (s.adminApprovedBy ? 1 : 0);
     if (s.status === 'HIDDEN') return;
     if (s.flags.filter((f) => !f.cleared).length >= CARE.SPOT_FLAGS_TO_HIDE) { s.status = 'NEEDS_RECHECK'; return; }
-    if (s.is24x7 && s.ownerConsent?.name && n >= CARE.SPOT_VERIFICATIONS) { if (s.status !== 'VERIFIED') { s.status = 'VERIFIED'; s.verifiedAt = this.iso(); } }
+    if (s.is24x7 && s.adminApprovedBy) { if (s.status !== 'VERIFIED') { s.status = 'VERIFIED'; s.verifiedAt = this.iso(); } }
     else if (s.status === 'VERIFIED') s.status = 'PROPOSED';
   },
   addSafeSpot(actor, b = {}) {
@@ -84,6 +83,7 @@ export const careMethods = {
       ownerConsent: consent ? { name: consent, at: this.iso(), by: actor.id } : null, photoKey: b.photoKey || null, status: 'PROPOSED',
       proposedBy: actor.id, createdAt: this.iso(), verifiedAt: null, adminApprovedBy: null, verifications: [], flags: [], lastCheckedAt: this.iso() };
     if (v) s.verifications.push({ by: actor.id, at: this.iso(), photoKey: b.photoKey, lat: p.lat, lng: p.lng });
+    if (isAdmin) { s.adminApprovedBy = actor.id; s.lastCheckedAt = this.iso(); }
     this.db.safeSpots.push(s);
     this.spotRefresh(s);
     this.audit(actor.id, 'SAFE_SPOT_PROPOSED', 'safe_spot', s.id, null, { byAdmin: isAdmin });
@@ -119,7 +119,8 @@ export const careMethods = {
   adminSafeSpot(actor, id, { action, reason = '' } = {}) {
     const a = this.requireRole(actor, 'admin');
     const s = this.spot(id);
-    if (action === 'APPROVE') { s.adminApprovedBy = a.id; if (s.status === 'NEEDS_RECHECK') { for (const f of s.flags) f.cleared = true; s.status = 'PROPOSED'; } }
+    if (action === 'APPROVE') { s.adminApprovedBy = a.id; s.lastCheckedAt = this.iso(); if (s.status === 'NEEDS_RECHECK') { for (const f of s.flags) f.cleared = true; s.status = 'PROPOSED'; } }
+    else if (action === 'UNAPPROVE') { s.adminApprovedBy = null; }
     else if (action === 'HIDE') s.status = 'HIDDEN';
     else if (action === 'RESTORE') { s.status = 'PROPOSED'; }
     else this.fail(400, 'INVALID_ACTION');

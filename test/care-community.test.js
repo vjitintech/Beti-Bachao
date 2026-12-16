@@ -18,37 +18,37 @@ async function setup(env) {
   return { S, W, db: () => S.app.store.db };
 }
 
-test('Safe Spots: 24x7 only, two verifications, women see verified only, flags hide', async () => {
+test('Safe Spots: 24x7 only, admin approval verifies, women see approved only, flags hide', async () => {
   const { S, W, db } = await setup();
   try {
     const spotLoc = near(0.0005, 0.0005);
     assert.equal((await W.admin.call('POST', '/care/spots', { name: 'Apollo 24x7', location: spotLoc, is24x7: false })).body.error.code, 'NOT_24X7');
+    // Admin adds → approved and visible at once.
     const a = await W.admin.call('POST', '/care/spots', { name: 'Apollo Pharmacy 24x7', address: 'Bus stand road', phone: '+918500000001', location: spotLoc, is24x7: true, ownerName: 'Ramesh' });
     assert.equal(a.status, 200, JSON.stringify(a.body));
     const id = a.body.spot.id;
-    assert.equal(a.body.spot.status, 'PROPOSED');
-    // Women don't see unverified spots.
-    assert.equal((await W.user.call('GET', `/care/spots?lat=${HER.lat}&lng=${HER.lng}`)).body.items.length, 0);
-    // Volunteer far away cannot verify; near with photo can.
-    assert.equal((await W.asha.call('POST', `/care/spots/${id}/verify`, { myLocation: near(0.05), photo: JPG, open24x7: true })).body.error.code, 'TOO_FAR');
-    assert.equal((await W.asha.call('POST', `/care/spots/${id}/verify`, { myLocation: spotLoc, open24x7: true })).body.error.code, 'PHOTO_REQUIRED');
-    const v1 = await W.asha.call('POST', `/care/spots/${id}/verify`, { myLocation: spotLoc, photo: JPG, open24x7: true });
-    assert.equal(v1.body.spot.status, 'PROPOSED', 'one verification is not enough');
-    assert.equal((await W.asha.call('POST', `/care/spots/${id}/verify`, { myLocation: spotLoc, photo: JPG, open24x7: true })).body.error.code, 'ALREADY_VERIFIED');
-    const v2 = await W.ravi.call('POST', `/care/spots/${id}/verify`, { myLocation: spotLoc, photo: JPG, open24x7: true });
-    assert.equal(v2.body.spot.status, 'VERIFIED');
+    assert.equal(a.body.spot.status, 'VERIFIED');
     const list = (await W.user.call('GET', `/care/spots?lat=${HER.lat}&lng=${HER.lng}`)).body.items;
     assert.equal(list.length, 1); assert.ok(list[0].distanceKm < 1); assert.equal(list[0].ownerName, undefined, 'owner name is staff-only');
     assert.equal((await fetch(`${S.base}/care/spots/${id}/photo`)).status, 401);
-    // Two women flag it → hidden until rechecked; admin is told.
+    // A volunteer proposes (standing there, with a photo) → hidden from women until the admin approves.
+    assert.equal((await W.meena.call('POST', '/care/spots', { name: 'MedPlus 24x7', location: near(0.01), myLocation: near(0.05), is24x7: true, photo: JPG })).body.error.code, 'TOO_FAR');
+    const pr = await W.asha.call('POST', '/care/spots', { name: 'MedPlus 24x7', location: near(0.002), myLocation: near(0.002), is24x7: true, photo: JPG, ownerName: 'Sita' });
+    assert.equal(pr.body.spot.status, 'PROPOSED');
+    assert.equal((await W.user.call('GET', `/care/spots?lat=${HER.lat}&lng=${HER.lng}`)).body.items.length, 1);
+    await W.admin.call('POST', `/care/spots/${pr.body.spot.id}/admin`, { action: 'APPROVE' });
+    assert.equal((await W.user.call('GET', `/care/spots?lat=${HER.lat}&lng=${HER.lng}`)).body.items.length, 2);
+    // Two women/volunteers flag it → hidden until the admin approves again; admin is told.
     await W.user.call('POST', `/care/spots/${id}/flag`, { reason: 'CLOSED' });
     assert.equal((await W.user.call('POST', `/care/spots/${id}/flag`, { reason: 'CLOSED' })).body.error.code, 'ALREADY_FLAGGED');
     await W.asha.call('POST', `/care/spots/${id}/flag`, { reason: 'REFUSED_HELP' });
-    assert.equal(db().safeSpots[0].status, 'NEEDS_RECHECK');
-    assert.equal((await W.user.call('GET', `/care/spots?lat=${HER.lat}&lng=${HER.lng}`)).body.items.length, 0);
+    assert.equal(db().safeSpots.find((x) => x.id === id).status, 'NEEDS_RECHECK');
+    assert.equal((await W.user.call('GET', `/care/spots?lat=${HER.lat}&lng=${HER.lng}`)).body.items.length, 1);
     assert.ok(db().notifications.some((n) => n.kind === 'SPOT_RECHECK'));
-    // A volunteer proposing a spot must stand there and photograph it.
-    assert.equal((await W.meena.call('POST', '/care/spots', { name: 'MedPlus 24x7', location: near(0.01), myLocation: near(0.05), is24x7: true, photo: JPG })).body.error.code, 'TOO_FAR');
+    await W.admin.call('POST', `/care/spots/${id}/admin`, { action: 'APPROVE' });
+    assert.equal(db().safeSpots.find((x) => x.id === id).status, 'VERIFIED');
+    await W.admin.call('POST', `/care/spots/${id}/admin`, { action: 'UNAPPROVE' });
+    assert.equal(db().safeSpots.find((x) => x.id === id).status, 'PROPOSED');
     assert.equal((await W.user.call('POST', '/care/spots', { name: 'X', location: near(), is24x7: true })).status, 403, 'women cannot add spots');
   } finally { close(S); }
 });

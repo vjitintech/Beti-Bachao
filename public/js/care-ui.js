@@ -64,18 +64,13 @@ export function initCare(c) {
   const spotCard = (s, { verify = false } = {}) => `<div class="card care-spot">
       <div class="row space"><strong>💊 ${esc(s.name)}</strong>${s.distanceKm != null ? `<span class="badge">${esc(s.distanceKm)} km</span>` : ''}</div>
       ${s.address ? `<div class="small">${esc(s.address)}</div>` : ''}
-      <div class="small">Open 24×7 · ${s.status === 'VERIFIED' ? `✅ verified ${esc(fmtTime(s.lastCheckedAt))}` : esc(pretty(s.status))}${s.verifications != null ? ` · ${s.verifications} check(s)` : ''}</div>
+      <div class="small">Open 24×7 · ${s.status === 'VERIFIED' ? `✅ verified ${esc(fmtTime(s.lastCheckedAt))}` : esc(pretty(s.status))}</div>
       <div class="row wrap">
         <a class="btn btn-primary btn-sm" href="${dir(s)}" target="_blank" rel="noopener">🧭 Directions</a>
         ${s.phone ? `<a class="btn btn-secondary btn-sm" href="${telHref(s.phone)}">📞 Call</a>` : ''}
-        ${verify && !s.verifiedByMe ? `<button class="btn btn-secondary btn-sm" data-act="spot-verify" data-id="${esc(s.id)}">✅ Verify — I'm here</button>` : verify ? '<span class="small">You verified this ✓</span>' : ''}
         ${role() === 'user' || role() === 'volunteer' ? `<button class="btn btn-ghost btn-sm" data-act="spot-flag" data-id="${esc(s.id)}">Report a problem</button>` : ''}
       </div>
-      ${verify && st.verifySpot === s.id ? `<form class="form care-verify" data-form="spot-verify" data-id="${esc(s.id)}"><p class="small">Stand at the pharmacy and confirm with the owner or manager.</p>
-        <label class="check"><input type="checkbox" name="open24x7" required> It is open 24×7</label>
-        <label>Owner / manager who agreed a woman may wait inside<input name="ownerName" maxlength="60"></label>
-        <label>Fresh photo of the shop front<input type="file" name="photo" accept="image/*" capture="environment" required></label>
-        <button class="btn btn-primary btn-sm">Save verification</button></form>` : ''}</div>`;
+    </div>`;
   async function viewSpots() {
     let p = null; try { p = await here(); } catch {}
     let items = [];
@@ -84,9 +79,9 @@ export function initCare(c) {
     return shell(`
       <a href="#/care" class="small">← ${vol ? 'Volunteer care' : 'Safety'}</a>
       <h1>💊 Safe Spots</h1>
-      <p class="lead">Pharmacies open 24 hours, 7 days, checked in person by our volunteers. The owner has agreed you can wait inside until help comes.</p>
+      <p class="lead">Pharmacies open 24 hours, 7 days, approved by the Beti Bachao team. The owner has agreed you can wait inside until help comes.</p>
       ${p ? '' : '<div class="alert alert-warn">Turn on location to see the nearest ones.</div>'}
-      ${items.length ? items.map((s) => spotCard(s, { verify: vol })).join('') : `<p class="card">${vol ? 'No pharmacies listed near you yet. Propose one below.' : 'No verified Safe Spot near you yet. Volunteers are adding them. Meanwhile, go to a busy, lit place and use Safe Wait.'}</p>`}
+      ${items.length ? items.map((s) => spotCard(s, { verify: vol })).join('') : `<p class="card">${vol ? 'No approved pharmacies near you yet. Propose one below — the admin team approves it.' : 'No approved Safe Spot near you yet. Our team is adding them. Meanwhile, go to a busy, lit place and use Safe Wait.'}</p>`}
       ${vol ? `<form class="card form" data-form="spot-new"><h2>Propose a 24×7 pharmacy</h2>
         <p class="small">Stand at the pharmacy. Ask the owner or manager if a woman in trouble may wait inside until help arrives.</p>
         <label>Pharmacy name<input name="name" required maxlength="80"></label>
@@ -162,7 +157,7 @@ export function initCare(c) {
       ${prof && !prof.gender ? `<form class="card form" data-form="vol-gender"><label>Your gender (women can ask for women volunteers)<select name="gender"><option value="female">Female</option><option value="male">Male</option><option value="other">Other</option></select></label><button class="btn btn-secondary">Save</button></form>` : ''}
       <h2>Safe Wait</h2>${waits.length ? waits.map((w) => `<a class="card care-req" href="#/care/wait/${esc(w.id)}"><strong>🫂 ${esc(w.herName)}</strong> · ${w.role === 'companion' ? 'you are with her' : w.taken ? 'covered' : w.status === 'ACTIVE' ? `${w.mode === 'IN_PERSON' ? 'in person' : 'on a call'} · ${esc(w.distanceKm)} km` : 'ended'}</a>`).join('') : '<p class="small">No Safe Wait requests.</p>'}
       <h2>Report with a Buddy</h2>${buddies.length ? buddies.map((r) => `<a class="card care-req" href="#/care/buddy/${esc(r.id)}"><strong>🤝 ${esc(r.herName)}</strong> · ${esc(BUDDY_TYPES[r.type]?.label || r.type)} · ${r.mode === 'IN_PERSON' ? 'in person' : 'by phone'} · ${esc(fmtTime(r.slotAt))}${r.role === 'buddy' ? ' · <b>you are her buddy</b>' : ''}</a>`).join('') : '<p class="small">No buddy requests.</p>'}
-      <a class="btn btn-secondary" href="#/care/spots">💊 Safe Spots — verify or propose pharmacies</a>`);
+      <a class="btn btn-secondary" href="#/care/spots">💊 Safe Spots — propose 24×7 pharmacies</a>`);
   }
 
   // ---------------- Report with a Buddy ----------------
@@ -222,7 +217,6 @@ export function initCare(c) {
   // ---------------- actions ----------------
   const reload = () => render();
   const actions = {
-    'spot-verify'(el) { st.verifySpot = st.verifySpot === el.dataset.id ? null : el.dataset.id; render(); },
     async 'spot-flag'(el) {
       try {
         const d = await ask('Report a problem', `<label>What happened?<select name="reason"><option value="CLOSED">It was closed</option><option value="REFUSED_HELP">They refused to help</option><option value="NOT_24X7">Not open 24×7</option><option value="WRONG_LOCATION">Wrong location</option><option value="OTHER">Other</option></select></label>`, 'Report');
@@ -248,13 +242,8 @@ export function initCare(c) {
       try {
         const photo = await readPhoto(f.photo); const p = await here();
         await api().req('POST', '/care/spots', { name: f.name.value, address: f.address.value, phone: f.phone.value, is24x7: f.is24x7.checked, ownerName: f.ownerName.value, photo, location: p, myLocation: p });
-        toast('Proposed — one more volunteer check makes it live', 'ok', 5000); reload();
+        toast('Proposed — it goes live once the admin team approves it', 'ok', 5000); reload();
       } catch (e) { quiet(e); } finally { busy(f, false); }
-    },
-    async 'spot-verify'(f) {
-      busy(f, true);
-      try { const photo = await readPhoto(f.photo); const p = await here(); await api().req('POST', `/care/spots/${f.dataset.id}/verify`, { myLocation: p, photo, open24x7: f.open24x7.checked, ownerName: f.ownerName.value }); st.verifySpot = null; toast('Thank you — verification saved', 'ok'); reload(); }
-      catch (e) { quiet(e); } finally { busy(f, false); }
     },
     async 'wait-start'(f) {
       busy(f, true);

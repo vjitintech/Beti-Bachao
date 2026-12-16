@@ -4,7 +4,7 @@ What these features do, how each one works, and where its rules live. They are a
 
 | Feature | For | Where | Rules (code) |
 |---|---|---|---|
-| Safe Spots | Women see; volunteers verify; admin manages | Home → Safe Spots · Volunteer → Care requests · Admin → Community → Safe Spots | `public/core/care.js` |
+| Safe Spots | Women see; volunteers propose; admin approves | Home → Safe Spots · Volunteer → Care requests · Admin → Community → Safe Spots | `public/core/care.js` |
 | Safe Wait | Women ask; trained volunteers stay with her | Home → Safe Wait · Volunteer → Care requests | `public/core/care.js` |
 | Report with a Buddy | Women ask; trained volunteers help | Home → Report with a Buddy · Volunteer → Care requests | `public/core/care.js` |
 | Volunteer badges and gender | Admin | Admin → Community → Volunteer badges | `public/core/care.js` |
@@ -16,9 +16,9 @@ What these features do, how each one works, and where its rules live. They are a
 
 ## Safe Spots (verified 24x7 pharmacies only)
 - **Who can list a spot:** only pharmacies open 24 hours, 7 days, whose owner or manager has agreed that a woman may wait inside.
-- **Proposing:** a volunteer standing within 100 m proposes it with a shop-front photo. The admin can also add spots or import them from CSV.
-- **Verifying:** a spot is shown to women only after 2 different volunteers verify it in person, or 1 volunteer plus admin approval.
-- **Flags:** 2 reports from women ("closed", "refused to help") hide the spot until a volunteer rechecks it.
+- **Verifying:** the admin's approval is the verification. A pharmacy the admin adds (or imports from CSV) is shown to women at once.
+- **Proposing:** a volunteer standing within 100 m can propose a pharmacy with a shop-front photo; it is shown to women once the admin approves it.
+- **Flags:** 2 reports ("closed", "refused to help") hide the spot until the admin approves it again. The admin can also withdraw approval or hide a spot.
 
 ## Safe Wait (replaces Night Drop)
 1. She picks a time (15/30/45/60 min) and how she wants a volunteer: on a call, in person, or none (timer only).
