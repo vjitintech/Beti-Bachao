@@ -1,16 +1,16 @@
-import { createApi, uuid } from './api.js?v=mxpp3cg1';
-import { t, setLang, detectLang, LANGS, lang, sosWords, speechLang, ownSosWords, sosVoiceLang } from './i18n.js?v=mxpp3cg1';
-import { esc, $, $$, toast, modal, fmtTime, ago, radarSvg, ppiSvg, ppiTable, niceRange, stepRange } from './ui.js?v=mxpp3cg1';
-import { liveMapHtml, syncMaps, animateMaps, recentre } from './livemap.js?v=mxpp3cg1';
-import { geo, battery, keepAwake, vibrate, siren, ringer, shake, voice, recorder, contacts, mapsLink, smsHref, whatsappHref, nativeShare, safeWalk, prefs, store } from './safety.js?v=mxpp3cg1';
-import { TRAINING_MODULES } from '../core/engine.js?v=mxpp3cg1';
-import { isNative, platform, native, serverUrl, setServerUrl } from './native.js?v=mxpp3cg1';
-import { initProtect } from './protect-ui.js?v=mxpp3cg1';
-import { initKhoj } from './khoj-ui.js?v=mxpp3cg1';
-import { initCare } from './care-ui.js?v=mxpp3cg1';
-import { initCommunity } from './community-ui.js?v=mxpp3cg1';
-import { a11y, announce, speakStatus } from './a11y.js?v=mxpp3cg1';
-import { phoneInput, readPhone, guessCountry, bindPhoneFields } from './phone.js?v=mxpp3cg1';
+import { createApi, uuid } from './api.js?v=mxpq6l2e';
+import { t, setLang, detectLang, LANGS, lang, sosWords, speechLang, ownSosWords, sosVoiceLang } from './i18n.js?v=mxpq6l2e';
+import { esc, $, $$, toast, modal, fmtTime, ago, radarSvg, ppiSvg, ppiTable, niceRange, stepRange } from './ui.js?v=mxpq6l2e';
+import { liveMapHtml, syncMaps, animateMaps, recentre } from './livemap.js?v=mxpq6l2e';
+import { geo, battery, keepAwake, vibrate, siren, ringer, shake, voice, recorder, contacts, mapsLink, smsHref, whatsappHref, nativeShare, safeWalk, prefs, store } from './safety.js?v=mxpq6l2e';
+import { TRAINING_MODULES } from '../core/engine.js?v=mxpq6l2e';
+import { isNative, platform, native, serverUrl, setServerUrl } from './native.js?v=mxpq6l2e';
+import { initProtect } from './protect-ui.js?v=mxpq6l2e';
+import { initKhoj } from './khoj-ui.js?v=mxpq6l2e';
+import { initCare } from './care-ui.js?v=mxpq6l2e';
+import { initCommunity } from './community-ui.js?v=mxpq6l2e';
+import { a11y, announce, speakStatus } from './a11y.js?v=mxpq6l2e';
+import { phoneInput, readPhone, guessCountry, bindPhoneFields } from './phone.js?v=mxpq6l2e';
 let P = null; // autonomous-protection screens (protect-ui.js), set up in boot()
 let K = null; // Khoj missing-child screens (khoj-ui.js)
 let CARE = null; // Safe Spots, Safe Wait, Report with a Buddy (care-ui.js)
@@ -851,6 +851,7 @@ function viewVolunteerOnboarding(prof) {
           <a class="btn btn-primary" href="${esc(call.roomUrl)}" target="_blank" rel="noopener">📹 Join video call</a>` : '<p class="small muted">Waiting for the admin to book a time. You will get a notification and SMS.</p>')}
       ${step(4, prof.approved, 'Admin approval', prof.approved ? '' : '<p class="small muted">After the call, the admin approves your account. Then you can go on duty.</p>')}
     </ol>
+    ${CARE.badgeForm(prof)}
     <details class="card" data-keep="conduct"><summary>Volunteer Code of Conduct</summary><ol>${CONDUCT.map((c) => `<li>${esc(c)}</li>`).join('')}</ol></details>`);
 }
 
@@ -1055,7 +1056,7 @@ async function viewAdmin() {
       items.sort((a, b) => (b.stats?.reviewNeeded - a.stats?.reviewNeeded) || (order[a.verificationStatus] - order[b.verificationStatus]));
       body = `<section class="card"><h2>Volunteers</h2>${infoTip('More info', `Verification: book a video call → on the call the volunteer shows the Aadhaar front and back next to their face → approve with the checklist. Never photograph, record or store the Aadhaar.`)}
         <table class="tbl"><thead><tr><th>Name</th><th>Phone · area</th><th>Status</th><th>Call</th><th>Training</th><th>Rating</th><th>Duty</th><th>Actions</th></tr></thead><tbody>
-        ${items.map((v) => `<tr class="${v.stats?.reviewNeeded ? 'row-flag' : ''}"><td>${esc(v.displayName)}${v.stats?.reviewNeeded ? ' <span class="badge badge-danger">review</span>' : ''}<br><small>${esc(v.email || '')}</small></td>
+        ${items.map((v) => `<tr class="${v.stats?.reviewNeeded ? 'row-flag' : ''}"><td>${esc(v.displayName)}${v.stats?.reviewNeeded ? ' <span class="badge badge-danger">review</span>' : ''}${v.badgeApplication?.status === 'PENDING' ? ` <button class="badge badge-warn" data-act="badge-goto">🏅 badges to confirm</button>` : ''}<br><small>${esc(v.email || '')}</small></td>
           <td>${esc(v.request?.contactPhone || '—')}<br><small>${esc(v.request?.area || '')}</small></td>
           <td>${esc(pretty(v.verificationStatus))}${v.request?.aadhaarMasked ? `<br><small>${esc(v.request.aadhaarMasked)}</small>` : ''}${v.suspendedReason ? '<br><small class="danger-text">suspended</small>' : ''}</td>
           <td>${v.request?.call ? `<small>${esc(new Date(v.request.call.scheduledAt).toLocaleString())}</small><br><a href="${esc(v.request.call.roomUrl)}" target="_blank" rel="noopener">Join</a>` : '—'}</td>

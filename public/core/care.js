@@ -2,7 +2,7 @@
 // (a volunteer stays with her until her ride arrives) and Report with a Buddy.
 // Everything here is additive: SOS dispatch, trips and Khoj are untouched; a Safe Wait that
 // is not answered starts an ordinary SOS through createIncident().
-import { haversineKm, isValidLatLng } from './geo.js?v=mxpp3cg1';
+import { haversineKm, isValidLatLng } from './geo.js?v=mxpq6l2e';
 
 export const CARE = Object.freeze({
   SPOT_RADIUS_M: 100,          // a volunteer must be this close to propose or verify a pharmacy
@@ -15,6 +15,7 @@ export const CARE = Object.freeze({
   BUDDY_RADIUS_KM: 25,
   SKILLS: ['SAFE_WAIT', 'BUDDY'],
   BUDDY_TYPES: ['POLICE', 'ONE_STOP_CENTRE', 'CYBER', 'HOSPITAL', 'UNDERSTAND'],
+  BUDDY_SKILLS: ['POLICE', 'CYBER', 'HOSPITAL', 'ONE_STOP_CENTRE'], // what a buddy can be confirmed for
 });
 const str = (v, n) => String(v ?? '').trim().slice(0, n);
 const first = (n) => String(n || '').trim().split(/\s+/)[0] || 'She';
@@ -43,13 +44,87 @@ export const careMethods = {
     const v = this.vol(volunteerId);
     if (!v) this.fail(404, 'NOT_FOUND');
     v.skills = [...new Set((Array.isArray(skills) ? skills : []).filter((s) => CARE.SKILLS.includes(s)))];
+    v.badgesRemovedAt = null;
     if (gender !== undefined) { if (!['female', 'male', 'other', null].includes(gender)) this.fail(400, 'INVALID_GENDER'); v.gender = gender; }
     this.audit(a.id, 'VOLUNTEER_SKILLS_SET', 'volunteer', volunteerId, null, { skills: v.skills });
     return { skills: v.skills, gender: v.gender || null };
   },
   careSkillsList(actor) {
     this.requireRole(actor, 'admin');
-    return { items: this.db.volunteers.filter((v) => v.verificationStatus === 'VERIFIED').map((v) => ({ id: v.userId, name: this.user(v.userId)?.displayName, gender: v.gender || null, skills: v.skills || [], area: v.area || null })) };
+    const waits = this.db.waits || [], buds = this.db.buddyRequests || [];
+    return { items: this.db.volunteers.filter((v) => v.verificationStatus === 'VERIFIED' || v.badgeApplication?.status === 'PENDING').map((v) => {
+      const myBud = buds.filter((r) => r.buddyId === v.userId);
+      const rated = myBud.filter((r) => r.rating);
+      const spot = v.badgeApplication?.pharmacySpotId ? (this.db.safeSpots || []).find((x) => x.id === v.badgeApplication.pharmacySpotId) : null;
+      return { id: v.userId, name: this.user(v.userId)?.displayName, phone: this.user(v.userId)?.phone || null, verificationStatus: v.verificationStatus, gender: v.gender || null, skills: v.skills || [], buddyTypes: v.buddyTypes || null, area: v.area || null,
+        application: v.badgeApplication ? { ...v.badgeApplication, pharmacy: spot ? { id: spot.id, name: spot.name, address: spot.address, phone: spot.phone, lat: spot.lat, lng: spot.lng, status: spot.status } : null } : null,
+        record: { safeWaits: waits.filter((w) => w.companionId === v.userId && w.status !== 'ACTIVE').length, leftEarly: (this.db.audit || []).filter((x) => x.action === 'SAFE_WAIT_LEFT' && x.actorId === v.userId).length,
+          buddyDone: myBud.filter((r) => r.status === 'DONE').length, buddyRating: rated.length ? +(rated.reduce((t, r) => t + r.rating.stars, 0) / rated.length).toFixed(1) : null, feltUnsafe: rated.filter((r) => r.rating.feltUnsafe).length, badgesRemovedAt: v.badgesRemovedAt || null } };
+    }) };
+  },
+
+  // ---------------- badge applications (ticked at registration, confirmed on the video call) ----------------
+  applyBadges(actor, b = {}) {
+    const u = this.requireRole(actor, 'volunteer');
+    const v = this.vol(u.id);
+    if (!v) this.fail(404, 'NOT_FOUND');
+    if (b.gender !== undefined) { if (!['female', 'male', 'other'].includes(b.gender)) this.fail(400, 'INVALID_GENDER', 'Choose your gender'); v.gender = b.gender; }
+    const types = [...new Set((Array.isArray(b.buddyTypes) ? b.buddyTypes : []).filter((t) => CARE.BUDDY_SKILLS.includes(t)))];
+    const safeWait = !!b.safeWait;
+    let pharmacySpotId = v.badgeApplication?.pharmacySpotId || null;
+    if (b.pharmacy) {
+      const name = str(b.pharmacy.name, 80);
+      const p = pos(b.pharmacy);
+      if (name.length < 2) this.fail(400, 'INVALID_NAME', 'Enter the pharmacy name');
+      if (!p) this.fail(400, 'INVALID_LOCATION', 'Set the pharmacy location (tap "I am at the pharmacy now" or paste a map link)');
+      if (b.pharmacy.is24x7 !== true) this.fail(400, 'NOT_24X7', 'Only pharmacies open 24 hours, 7 days can be Safe Spots');
+      this.db.safeSpots ||= [];
+      let s = pharmacySpotId ? this.db.safeSpots.find((x) => x.id === pharmacySpotId) : null;
+      const fields = { name, address: str(b.pharmacy.address, 160), phone: str(b.pharmacy.phone, 20), ...p, is24x7: true, worksHere: u.id };
+      if (s) Object.assign(s, fields);
+      else {
+        s = { id: this.deps.uuid(), kind: 'PHARMACY_24X7', ...fields, ownerConsent: null, photoKey: b.photoKey || null, status: 'PROPOSED', proposedBy: u.id, createdAt: this.iso(), verifiedAt: null, adminApprovedBy: null, verifications: [], flags: [], lastCheckedAt: this.iso() };
+        this.db.safeSpots.push(s);
+      }
+      pharmacySpotId = s.id;
+    }
+    if (!safeWait && !types.length && !pharmacySpotId) { this.audit(u.id, 'VOLUNTEER_GENDER_SET', 'volunteer', u.id); return { application: v.badgeApplication || null, gender: v.gender || null }; }
+    v.badgeApplication = { status: 'PENDING', at: this.iso(), safeWait, buddyTypes: types, pharmacySpotId, worksAtPharmacy: !!pharmacySpotId };
+    this.audit(u.id, 'BADGES_APPLIED', 'volunteer', u.id, null, { safeWait, buddyTypes: types, pharmacy: !!pharmacySpotId });
+    if (v.verificationStatus === 'VERIFIED') this.staffNotify('BADGE_APPLICATION', { volunteerId: u.id, name: u.displayName });
+    return { application: v.badgeApplication, gender: v.gender || null };
+  },
+  confirmBadges(actor, volunteerId, b = {}) {
+    const a = this.requireRole(actor, 'admin');
+    const v = this.vol(volunteerId);
+    if (!v) this.fail(404, 'NOT_FOUND');
+    if (b.gender !== undefined && b.gender !== null) { if (!['female', 'male', 'other'].includes(b.gender)) this.fail(400, 'INVALID_GENDER'); v.gender = b.gender; }
+    const types = [...new Set((Array.isArray(b.buddyTypes) ? b.buddyTypes : []).filter((t) => CARE.BUDDY_SKILLS.includes(t)))];
+    const skills = new Set(v.skills || []);
+    if (b.safeWait) skills.add('SAFE_WAIT'); else skills.delete('SAFE_WAIT');
+    if (types.length) skills.add('BUDDY'); else skills.delete('BUDDY');
+    v.skills = [...skills]; v.buddyTypes = types; v.badgesRemovedAt = null;
+    const app = v.badgeApplication;
+    if (app?.pharmacySpotId) {
+      const s = (this.db.safeSpots || []).find((x) => x.id === app.pharmacySpotId);
+      if (s) {
+        if (b.pharmacy) { s.adminApprovedBy = a.id; s.lastCheckedAt = this.iso(); if (b.ownerName) s.ownerConsent = { name: str(b.ownerName, 60), at: this.iso(), by: a.id }; if (s.status === 'HIDDEN') s.status = 'PROPOSED'; }
+        else s.status = 'HIDDEN';
+        this.spotRefresh(s);
+      }
+    }
+    if (app) Object.assign(app, { status: 'REVIEWED', reviewedAt: this.iso(), reviewedBy: a.id, confirmed: { safeWait: !!b.safeWait, buddyTypes: types, pharmacy: !!b.pharmacy }, note: str(b.note, 300) });
+    this.audit(a.id, 'BADGES_CONFIRMED', 'volunteer', volunteerId, str(b.note, 300) || null, { skills: v.skills, buddyTypes: types, pharmacy: !!b.pharmacy });
+    if (v.skills.length) this.notify(null, volunteerId, 'SKILL_AWARDED', { skill: v.skills.join(',') });
+    return { skills: v.skills, buddyTypes: v.buddyTypes, gender: v.gender || null };
+  },
+  // A woman felt unsafe with this volunteer: Safe Wait and Buddy badges are removed at once and the admin is told.
+  careFeltUnsafe(volunteerId, source) {
+    const v = this.vol(volunteerId);
+    if (!v || !(v.skills || []).length) return;
+    v.skills = []; v.buddyTypes = []; v.badgesRemovedAt = this.iso();
+    this.audit('system', 'BADGES_REMOVED', 'volunteer', volunteerId, `A woman felt unsafe (${source})`);
+    this.staffNotify('BADGES_REMOVED', { volunteerId, name: this.user(volunteerId)?.displayName, source });
   },
 
   // ---------------- Safe Spots ----------------
@@ -375,6 +450,7 @@ export const careMethods = {
       const u = this.user(v.userId);
       if (!u || u.status !== 'ACTIVE' || v.suspendedReason || v.verificationStatus !== 'VERIFIED') continue;
       if (r.womenOnly && v.gender !== 'female') continue;
+      if (r.type !== 'UNDERSTAND' && Array.isArray(v.buddyTypes) && v.buddyTypes.length && !v.buddyTypes.includes(r.type)) continue;
       if (r.mode === 'IN_PERSON') { if (!v.lastLocation || !v.lastLocationAt || now - Date.parse(v.lastLocationAt) > 7 * 864e5 || haversineKm(r.area, v.lastLocation) > CARE.BUDDY_RADIUS_KM) continue; }
       this.notify(null, v.userId, 'BUDDY_REQUEST', { requestId: r.id, type: r.type, mode: r.mode });
       r.alerted.push(v.userId); n++;
@@ -411,7 +487,7 @@ export const careMethods = {
       const s = Math.round(Number(stars));
       if (!(s >= 1 && s <= 5)) this.fail(400, 'INVALID_STARS');
       r.rating = { stars: s, feltUnsafe: !!feltUnsafe, comment: str(comment, 300), at: this.iso() };
-      if (feltUnsafe) this.staffNotify('BUDDY_FELT_UNSAFE', { requestId: r.id });
+      if (feltUnsafe) { this.staffNotify('BUDDY_FELT_UNSAFE', { requestId: r.id }); this.careFeltUnsafe(r.buddyId, 'Report with a Buddy'); }
     } else this.fail(400, 'INVALID_ACTION');
     this.audit(u.id, 'BUDDY_' + action, 'buddy', r.id);
     return { request: this.buddyView(actor, r) };

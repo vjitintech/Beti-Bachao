@@ -15,13 +15,13 @@
 //   • escalation adapter is SIMULATED until a real integration is approved
 //   • append-only, hash-chained audit log
 
-import { haversineKm, isValidLatLng, approxPoint, distanceBand, approxEtaMinutes, impliedSpeedKmh, bearingDeg } from './geo.js?v=mxpp3cg1';
-import { DEFAULT_CONFIG, COUNTRIES, validateConfig } from './config.js?v=mxpp3cg1';
-import { protectMethods, duplicateIn, phoneKey } from './protect.js?v=mxpp3cg1';
-import { toE164, dialInfo } from './dial.js?v=mxpp3cg1';
-import { khojMethods } from './khoj.js?v=mxpp3cg1';
-import { careMethods } from './care.js?v=mxpp3cg1';
-import { communityMethods } from './community.js?v=mxpp3cg1';
+import { haversineKm, isValidLatLng, approxPoint, distanceBand, approxEtaMinutes, impliedSpeedKmh, bearingDeg } from './geo.js?v=mxpq6l2e';
+import { DEFAULT_CONFIG, COUNTRIES, validateConfig } from './config.js?v=mxpq6l2e';
+import { protectMethods, duplicateIn, phoneKey } from './protect.js?v=mxpq6l2e';
+import { toE164, dialInfo } from './dial.js?v=mxpq6l2e';
+import { khojMethods } from './khoj.js?v=mxpq6l2e';
+import { careMethods } from './care.js?v=mxpq6l2e';
+import { communityMethods } from './community.js?v=mxpq6l2e';
 
 export const S = Object.freeze({
   CREATED: 'CREATED',
@@ -729,6 +729,7 @@ export class Engine {
     if (feltUnsafe) {
       const r = this.reportAbuse(actor, { incidentId: inc.id, category: 'VOLUNTEER_MISCONDUCT', details: `She reported feeling unsafe with a responder. ${a.rating.comment}`.trim() });
       this.db.abuseReports.find((x) => x.id === r.id).volunteerId = a.volunteerId;
+      this.careFeltUnsafe(a.volunteerId, 'SOS rating'); // Safe Wait / Buddy badges are paused while the trust team reviews
     }
     return { ok: true };
   }
@@ -1093,7 +1094,7 @@ export class Engine {
 
   listVolunteers(actor) {
     this.requireRole(actor, 'admin', 'operator');
-    return this.db.volunteers.filter((v) => this.user(v.userId)?.status !== 'DELETED').map((v) => ({ userId: v.userId, displayName: this.user(v.userId)?.displayName, email: this.user(v.userId)?.email, request: (({ contactPhone, area, submittedAt, status, call, checklist } = {}) => ({ contactPhone, area, submittedAt, status, call, aadhaarMasked: checklist?.aadhaarMasked || null }))([...this.db.verifications].reverse().find((r) => r.volunteerId === v.userId) || {}), stats: this.volunteerStats(v.userId), accountStatus: this.user(v.userId)?.status, verificationStatus: v.verificationStatus, trainingDone: v.trainingCompleted.length, trainingTotal: TRAINING_MODULES.length, available: v.available, noShowCount: v.noShowCount, suspendedReason: v.suspendedReason, eligibility: this.volunteerEligibility(v) }));
+    return this.db.volunteers.filter((v) => this.user(v.userId)?.status !== 'DELETED').map((v) => ({ userId: v.userId, displayName: this.user(v.userId)?.displayName, email: this.user(v.userId)?.email, request: (({ contactPhone, area, submittedAt, status, call, checklist } = {}) => ({ contactPhone, area, submittedAt, status, call, aadhaarMasked: checklist?.aadhaarMasked || null }))([...this.db.verifications].reverse().find((r) => r.volunteerId === v.userId) || {}), stats: this.volunteerStats(v.userId), accountStatus: this.user(v.userId)?.status, verificationStatus: v.verificationStatus, trainingDone: v.trainingCompleted.length, trainingTotal: TRAINING_MODULES.length, available: v.available, noShowCount: v.noShowCount, suspendedReason: v.suspendedReason, eligibility: this.volunteerEligibility(v), badgeApplication: v.badgeApplication ? { status: v.badgeApplication.status } : null }));
   }
 
   reviewVolunteer(actor, volunteerId, { decision, reason, checklist = null }) {

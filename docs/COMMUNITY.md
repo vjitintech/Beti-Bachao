@@ -14,6 +14,19 @@ What these features do, how each one works, and where its rules live. They are a
 | Sponsors and winners | Public | Website home page and `/partners` | `public/core/community.js` |
 | Brand promotions and offers | Brands submit; admin reviews; women/volunteers see | `/partners` · Offers · profile banner · Admin → Community → Promotions | `public/core/community.js` |
 
+## Badges: ticked at registration, confirmed on the video call
+1. **What volunteers tick:** on the "Become a verified volunteer" screen (or later under Care requests → Apply for more badges), volunteers can tick:
+   - their gender
+   - "I work at a 24×7 pharmacy", with its name, address and location (the pharmacy is proposed as a Safe Spot)
+   - "I can stay with a woman waiting alone" (Safe Wait)
+   - which reporting help they know: Zero FIR / police, cyber crime portal / 1930, hospital, One Stop Centre / 181
+2. **What the admin does:** Admin → Community → Volunteer badges lists each application with 2–3 questions per item and what a good answer covers. The admin asks them on the video verification call and ticks only what was answered well.
+3. **What confirming does:**
+   - **Safe Wait** confirmed: the Safe Wait badge.
+   - **Any reporting type** confirmed: the Buddy badge, and that volunteer only gets requests of the confirmed types ("just help me understand" goes to every buddy).
+   - **Pharmacy** confirmed: the pharmacy becomes a live Safe Spot.
+4. **When a woman reports feeling unsafe** with a volunteer (after an SOS or a buddy visit), that volunteer's Safe Wait and Buddy badges are removed at once and the admin is alerted.
+
 ## Safe Spots (verified 24x7 pharmacies only)
 - **Who can list a spot:** only pharmacies open 24 hours, 7 days, whose owner or manager has agreed that a woman may wait inside.
 - **Verifying:** the admin's approval is the verification. A pharmacy the admin adds (or imports from CSV) is shown to women at once.

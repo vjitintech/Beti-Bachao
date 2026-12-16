@@ -38,6 +38,17 @@ export const BUDDY_TYPES = {
     'Talking to a buddy does not file anything and does not commit you to anything.'] },
 };
 
+export const BUDDY_SKILL_LABELS = { POLICE: 'Zero FIR / police complaint', CYBER: 'Cyber crime portal / 1930', HOSPITAL: 'Hospital (free treatment for survivors)', ONE_STOP_CENTRE: 'One Stop Centre / 181' };
+// Questions the admin asks on the video call before confirming each badge (with what a good answer covers).
+export const BADGE_QUESTIONS = {
+  PHARMACY: [['Is the pharmacy really open 24 hours, 7 days? Who is the owner or manager?', 'Name of owner; night staff present'], ['Has the owner agreed a woman may wait inside until help arrives?', 'Clear yes from the owner']],
+  SAFE_WAIT: [['She asks you to drop her home on your bike. What do you do?', 'Never — stay with her until her own ride / family comes'], ['Where do you wait with her?', 'Only a public, lit place or the Safe Spot'], ['When do you tell her to hold SOS or call 112?', 'Any threat, someone following, ride not arriving and she feels unsafe']],
+  POLICE: [['What is a Zero FIR?', 'Any station must register it, wherever the incident happened'], ['What if the station refuses?', 'Write to the SP / state police website; she gets a free FIR copy']],
+  CYBER: [['Where is online harassment reported?', 'cybercrime.gov.in'], ['What number for money fraud?', '1930, straight away']],
+  HOSPITAL: [['Can a hospital charge a survivor of sexual violence?', 'No — treatment is free, government or private'], ['What should she know before the examination?', 'She may ask for a woman doctor; avoid bathing if possible — her health first']],
+  ONE_STOP_CENTRE: [['What does a One Stop Centre (Sakhi) offer?', 'Medical, police, legal help, counselling, short stay'], ['Which number finds it?', '181 Women Helpline']],
+};
+
 export function initCare(c) {
   const { st, esc, toast, modal, showErr, go, render, geo, shell, telHref, pretty, googleMap } = c;
   const fmtTime = (iso) => (iso ? new Date(iso).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—');
@@ -154,10 +165,10 @@ export function initCare(c) {
     const skills = prof?.skills || [];
     return shell(`<h1>💜 Care requests</h1>
       <p class="small">Badges: ${skills.length ? skills.map((s) => `<span class="badge badge-ok">${s === 'BUDDY' ? 'Reporting buddy' : 'Safe Wait'}</span>`).join(' ') : 'none yet — join a training program to get the Safe Wait or Buddy badge.'}</p>
-      ${prof && !prof.gender ? `<form class="card form" data-form="vol-gender"><label>Your gender (women can ask for women volunteers)<select name="gender"><option value="female">Female</option><option value="male">Male</option><option value="other">Other</option></select></label><button class="btn btn-secondary">Save</button></form>` : ''}
       <h2>Safe Wait</h2>${waits.length ? waits.map((w) => `<a class="card care-req" href="#/care/wait/${esc(w.id)}"><strong>🫂 ${esc(w.herName)}</strong> · ${w.role === 'companion' ? 'you are with her' : w.taken ? 'covered' : w.status === 'ACTIVE' ? `${w.mode === 'IN_PERSON' ? 'in person' : 'on a call'} · ${esc(w.distanceKm)} km` : 'ended'}</a>`).join('') : '<p class="small">No Safe Wait requests.</p>'}
       <h2>Report with a Buddy</h2>${buddies.length ? buddies.map((r) => `<a class="card care-req" href="#/care/buddy/${esc(r.id)}"><strong>🤝 ${esc(r.herName)}</strong> · ${esc(BUDDY_TYPES[r.type]?.label || r.type)} · ${r.mode === 'IN_PERSON' ? 'in person' : 'by phone'} · ${esc(fmtTime(r.slotAt))}${r.role === 'buddy' ? ' · <b>you are her buddy</b>' : ''}</a>`).join('') : '<p class="small">No buddy requests.</p>'}
-      <a class="btn btn-secondary" href="#/care/spots">💊 Safe Spots — propose 24×7 pharmacies</a>`);
+      <a class="btn btn-secondary" href="#/care/spots">💊 Safe Spots — propose 24×7 pharmacies</a>
+      <details class="card" ${prof?.badgeApplication?.status === 'PENDING' ? 'open' : ''}><summary>Apply for more badges</summary>${badgeForm(prof)}</details>`);
   }
 
   // ---------------- Report with a Buddy ----------------
@@ -201,6 +212,38 @@ export function initCare(c) {
       ${r.status === 'MATCHED' ? `${msgs(r.messages, 'buddy')}${msgForm('buddy', r.id)}<div class="row"><button class="btn btn-primary" data-act="buddy-done" data-id="${esc(r.id)}">Mark as done</button><button class="btn btn-ghost" data-act="buddy-cancel" data-id="${esc(r.id)}">I can't make it</button></div>` : ''}</section>${steps}`);
   }
 
+  // ---------------- badge application (registration and later) ----------------
+  function badgeForm(prof) {
+    const app = prof?.badgeApplication;
+    const has = (k) => (prof?.skills || []).includes(k);
+    // Always one element here, so re-rendering never shifts the tick boxes below it.
+    const status = `<div class="badge-status">${app?.status === 'PENDING' ? '<p class="alert alert-info">Your application is waiting — the admin confirms it on your video call.</p>'
+      : app?.status === 'REVIEWED' ? `<p class="small">Last reviewed ${esc(fmtTime(app.reviewedAt))}.</p>` : ''}</div>`;
+    const types = app?.buddyTypes || prof?.buddyTypes || [];
+    return `<form class="card form" data-form="badge-apply">
+      <h2>🏅 How else can you help?</h2>
+      <p class="small">Optional. Tick what applies — the admin checks it with a few questions on your video verification call, and only confirmed items become badges.</p>
+      ${status}
+      <label>Gender (women can ask for women volunteers)<select name="gender"><option value="">Choose…</option>${['female', 'male', 'other'].map((g) => `<option value="${g}" ${prof?.gender === g ? 'selected' : ''}>${g[0].toUpperCase() + g.slice(1)}</option>`).join('')}</select></label>
+      <fieldset><legend>💊 Pharmacy</legend>
+        <label class="check"><input type="checkbox" name="worksPharmacy" ${app?.worksAtPharmacy ? 'checked' : ''}> I work at a pharmacy that is open 24 hours, 7 days</label>
+        <label>Pharmacy name<input name="phName" maxlength="80"></label>
+        <label>Address<input name="phAddress" maxlength="160"></label>
+        <label>Pharmacy phone<input name="phPhone" maxlength="20" inputmode="tel"></label>
+        <button type="button" class="btn btn-secondary btn-sm" data-act="badge-here">📍 I am at the pharmacy now</button>
+        <label>…or paste a Google Maps link / "lat, lng"<input name="phMap"></label>
+        <input type="hidden" name="phLat"><input type="hidden" name="phLng">
+        <p class="small" id="badge-loc">Location not set.</p>
+        <p class="small">If confirmed, your pharmacy becomes a Safe Spot where women can wait safely.</p>
+      </fieldset>
+      <fieldset><legend>🫂 Safe Wait</legend>
+        <label class="check"><input type="checkbox" name="safeWait" ${app?.safeWait || has('SAFE_WAIT') ? 'checked' : ''}> I can stay with a woman waiting alone (on chat or in person) until her ride comes</label></fieldset>
+      <fieldset><legend>🤝 Report with a Buddy — I know how to help a woman with:</legend>
+        ${Object.entries(BUDDY_SKILL_LABELS).map(([k, l]) => `<label class="check"><input type="checkbox" name="bt_${k}" ${types.includes(k) ? 'checked' : ''}> ${esc(l)}</label>`).join('')}</fieldset>
+      <button class="btn btn-primary">${app ? 'Update my application' : 'Send'}</button>
+    </form>`;
+  }
+
   // ---------------- hub ----------------
   async function viewHub() {
     if (role() === 'volunteer') return viewCareVol();
@@ -216,7 +259,9 @@ export function initCare(c) {
 
   // ---------------- actions ----------------
   const reload = () => render();
+  const parseLL = (v) => { const t = decodeURIComponent(String(v || '')); const d = t.match(/!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/) || t.match(/(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})/); return d ? { lat: Number(d[1]), lng: Number(d[2]) } : null; };
   const actions = {
+    async 'badge-here'(el) { const f = el.closest('form'); try { const p = await here(); f.phLat.value = p.lat; f.phLng.value = p.lng; document.getElementById('badge-loc').textContent = `📍 Set to where you are now (±${Math.round(p.accuracyM || 0)} m).`; } catch (e) { quiet(e); } },
     async 'spot-flag'(el) {
       try {
         const d = await ask('Report a problem', `<label>What happened?<select name="reason"><option value="CLOSED">It was closed</option><option value="REFUSED_HELP">They refused to help</option><option value="NOT_24X7">Not open 24×7</option><option value="WRONG_LOCATION">Wrong location</option><option value="OTHER">Other</option></select></label>`, 'Report');
@@ -262,6 +307,22 @@ export function initCare(c) {
       } catch (e) { quiet(e); } finally { busy(f, false); }
     },
     async 'buddy-rate'(f) { try { await api().req('POST', `/care/buddy/${f.dataset.id}/update`, { action: 'RATE', stars: Number(f.stars.value), feltUnsafe: f.feltUnsafe.checked, comment: f.comment.value }); toast('Thank you', 'ok'); reload(); } catch (e) { quiet(e); } },
+    async 'badge-apply'(f) {
+      busy(f, true);
+      try {
+        const buddyTypes = Object.keys(BUDDY_SKILL_LABELS).filter((k) => f['bt_' + k].checked);
+        const body = { safeWait: f.safeWait.checked, buddyTypes };
+        if (f.gender.value) body.gender = f.gender.value;
+        if (f.worksPharmacy.checked) {
+          let ll = f.phLat.value ? { lat: Number(f.phLat.value), lng: Number(f.phLng.value) } : parseLL(f.phMap.value);
+          if (!ll) throw new Error('Set the pharmacy location: tap "I am at the pharmacy now" or paste a map link');
+          body.pharmacy = { name: f.phName.value, address: f.phAddress.value, phone: f.phPhone.value, is24x7: true, ...ll };
+        }
+        await api().req('POST', '/volunteer/badges', body);
+        f.worksPharmacy.checked = !!body.pharmacy;
+        toast(body.safeWait || buddyTypes.length || body.pharmacy ? 'Sent — the admin will confirm it on your video call' : 'Saved', 'ok', 5000); reload();
+      } catch (e) { quiet(e); } finally { busy(f, false); }
+    },
     async 'vol-gender'(f) { try { await api().req('PATCH', '/volunteer/gender', { gender: f.gender.value }); toast('Saved', 'ok'); reload(); } catch (e) { quiet(e); } },
   };
   const changes = { 'buddy-type'(el) { st.buddyType = el.value; render(); } };
@@ -279,5 +340,5 @@ export function initCare(c) {
     if (a === 'buddy') return id ? viewBuddy(id) : role() === 'user' ? viewBuddyHer() : viewCareVol();
     return viewHub();
   }
-  return { route, actions, forms, changes, afterRender };
+  return { route, actions, forms, changes, afterRender, badgeForm };
 }

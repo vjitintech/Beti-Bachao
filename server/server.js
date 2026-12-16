@@ -133,7 +133,9 @@ export function createServer(opts = {}) {
     BUDDY_UNMATCHED: () => ({ title: '🤝 Buddy request with no volunteer', body: 'No trained buddy is near. Please follow up.', url: '#/ops', tag: 'buddy-ops' }),
     BUDDY_FELT_UNSAFE: () => ({ title: '⚠️ A woman felt unsafe with a buddy', body: 'Review the buddy request now.', url: '#/ops', tag: 'buddy-ops', urgent: true }),
     SPOT_RECHECK: (n) => ({ title: '📍 Safe Spot reported', body: `${n.meta?.name} was reported closed or unhelpful and is hidden until rechecked.`, url: '#/admin', tag: 'spot' }),
-    SKILL_AWARDED: (n) => ({ title: '🏅 New volunteer badge', body: `You can now take ${n.meta?.skill === 'BUDDY' ? 'Report with a Buddy' : 'Safe Wait'} requests.`, url: '#/volunteer', tag: 'skill' }),
+    BADGE_APPLICATION: (n) => ({ title: '🏅 Badge application', body: `${n.meta?.name} applied for Safe Wait / Buddy badges. Confirm on a short call.`, url: '#/admin', tag: 'badge-' + n.meta?.volunteerId }),
+    BADGES_REMOVED: (n) => ({ title: '⚠️ Volunteer badges removed', body: `A woman felt unsafe with ${n.meta?.name} (${n.meta?.source}). Their Safe Wait / Buddy badges were removed — please review.`, url: '#/admin', tag: 'badge-' + n.meta?.volunteerId, urgent: true }),
+    SKILL_AWARDED: (n) => ({ title: '🏅 Your badges are confirmed', body: `You can now take ${String(n.meta?.skill || '').split(',').map((k) => (k === 'BUDDY' ? 'Report with a Buddy' : 'Safe Wait')).join(' and ')} requests.`, url: '#/care', tag: 'skill' }),
     // ---- Programs, Money-Hunt, partners ----
     PROGRAM_REMINDER: (n) => ({ title: `📅 ${n.meta?.title}`, body: `Starts ${n.meta?.when}.`, url: '#/programs', tag: 'prog-' + n.meta?.programId }),
     PROGRAM_CANCELLED: (n) => ({ title: 'Program cancelled', body: `${n.meta?.title} has been cancelled.`, url: '#/programs', tag: 'prog-' + n.meta?.programId }),
@@ -859,6 +861,8 @@ export function createServer(opts = {}) {
   route('PATCH', '/volunteer/gender', ({ actor, body }) => engine.setVolunteerGender(actor, body));
   route('GET', '/admin/volunteer-skills', ({ actor }) => engine.careSkillsList(actor));
   route('PATCH', '/admin/volunteers/:id/skills', ({ actor, p, body }) => engine.setVolunteerSkills(actor, p.id, body));
+  route('POST', '/volunteer/badges', ({ actor, body }) => engine.applyBadges(actor, body), { limit: [20, 3600e3] });
+  route('POST', '/admin/volunteers/:id/badges', ({ actor, p, body }) => engine.confirmBadges(actor, p.id, body));
 
   // ---------- Community: Discord, programs, Money-Hunt, partners, promotions ----------
   route('GET', '/community/volunteer', ({ actor }) => engine.volunteerCommunity(actor));

@@ -763,3 +763,6 @@ label { font-weight: 600; font-size: .92rem; color: var(--ink); }
 .landing-hunt ul { padding-inline-start: 18px; }
 .partner-form h3 { margin: 14px 0 4px; }
 .hp { position: absolute !important; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+.badge-qs { margin: 4px 0 8px; padding-inline-start: 18px; }
+.badge-qs .muted { color: var(--ink-2); }
+button.badge { border: 0; cursor: pointer; }

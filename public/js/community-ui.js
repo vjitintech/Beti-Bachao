@@ -1,6 +1,6 @@
 // Community screens: programs & events (free or paid), Money-Hunt (volunteer + admin),
 // offers & promotions, sponsors, partner submissions, Discord link, admin community tab.
-import { readPhoto } from './care-ui.js?v=mxpp3cg1';
+import { readPhoto, BADGE_QUESTIONS, BUDDY_SKILL_LABELS } from './care-ui.js?v=mxpq6l2e';
 
 export function initCommunity(c) {
   const { st, esc, toast, modal, showErr, go, render, geo, shell, pretty } = c;
@@ -200,10 +200,28 @@ export function initCommunity(c) {
   }
   async function adminSkills() {
     const { items } = await api().req('GET', '/admin/volunteer-skills');
-    return `<p class="small">Only volunteers with a badge get Safe Wait or Report-with-a-Buddy requests. Give a badge after training (attending a training program gives it automatically). Gender lets women ask for women volunteers.</p>
-      <table class="table"><thead><tr><th>Volunteer</th><th>Gender</th><th>Safe Wait</th><th>Buddy</th></tr></thead><tbody>${items.map((v) => `<tr><td>${esc(v.name)}<div class="small">${esc(v.area || '')}</div></td>
+    const apps = items.filter((v) => v.application?.status === 'PENDING');
+    const qs = (k) => `<ul class="small badge-qs">${BADGE_QUESTIONS[k].map(([q, a]) => `<li>${esc(q)} <span class="muted">— good answer: ${esc(a)}</span></li>`).join('')}</ul>`;
+    const appCard = (v) => { const a = v.application; return `<form class="card form" data-form="badge-confirm" data-id="${esc(v.id)}">
+        <div class="row space"><strong>${esc(v.name)}</strong><span class="badge">${esc(pretty(v.verificationStatus))}</span></div>
+        <p class="small">${v.phone ? esc(v.phone) + ' · ' : ''}applied ${esc(fmtTime(a.at))}. Ask these on the video call, then tick only what they answered well.</p>
+        <label>Gender<select name="gender">${['female', 'male', 'other'].map((g) => `<option ${v.gender === g ? 'selected' : ''}>${g}</option>`).join('')}</select></label>
+        ${a.pharmacy ? `<fieldset><legend>💊 Works at a 24×7 pharmacy</legend><p><b>${esc(a.pharmacy.name)}</b> · ${esc(a.pharmacy.address || '')}${a.pharmacy.phone ? ' · ' + esc(a.pharmacy.phone) : ''} · <a href="https://maps.google.com/?q=${a.pharmacy.lat},${a.pharmacy.lng}" target="_blank" rel="noopener">map</a></p>${qs('PHARMACY')}
+          <label>Owner / manager who agreed<input name="ownerName" maxlength="60"></label>
+          <label class="check"><input type="checkbox" name="pharmacy"> Confirmed — make it a Safe Spot</label></fieldset>` : ''}
+        ${a.safeWait ? `<fieldset><legend>🫂 Safe Wait</legend>${qs('SAFE_WAIT')}<label class="check"><input type="checkbox" name="safeWait"> Confirmed — give the Safe Wait badge</label></fieldset>` : ''}
+        ${a.buddyTypes.length ? `<fieldset><legend>🤝 Report with a Buddy</legend>${a.buddyTypes.map((k) => `<p class="small"><b>${esc(BUDDY_SKILL_LABELS[k])}</b></p>${qs(k)}<label class="check"><input type="checkbox" name="bt_${k}"> Confirmed — ${esc(BUDDY_SKILL_LABELS[k])}</label>`).join('')}</fieldset>` : ''}
+        <label>Note (optional)<input name="note" maxlength="300"></label>
+        <button class="btn btn-primary">Save confirmation</button></form>`; };
+    return `<h2>Badge applications to confirm (${apps.length})</h2>
+      <p class="small">Volunteers tick these when they register (or later from Care requests). Ask the questions on the video verification call. Only what you confirm becomes a badge; buddies only get request types you confirmed.</p>
+      ${apps.map(appCard).join('') || '<p class="small">None waiting.</p>'}
+      <h2>All volunteers</h2>
+      <p class="small">A badge is removed automatically when a woman reports feeling unsafe with that volunteer — review before giving it back.</p>
+      <div class="tbl-wrap"><table class="table"><thead><tr><th>Volunteer</th><th>Gender</th><th>Safe Wait</th><th>Buddy</th><th>Track record</th></tr></thead><tbody>${items.filter((v) => v.verificationStatus === 'VERIFIED').map((v) => `<tr><td>${esc(v.name)}<div class="small">${esc(v.area || '')}</div>${v.record.badgesRemovedAt ? `<div class="small danger-text">badges removed ${esc(fmtTime(v.record.badgesRemovedAt))}</div>` : ''}</td>
         <td><select data-change="skill-gender" data-id="${esc(v.id)}"><option value="">—</option>${['female', 'male', 'other'].map((g) => `<option ${v.gender === g ? 'selected' : ''}>${g}</option>`).join('')}</select></td>
-        ${['SAFE_WAIT', 'BUDDY'].map((k) => `<td><input type="checkbox" aria-label="${k}" data-change="skill-toggle" data-id="${esc(v.id)}" data-skill="${k}" ${v.skills.includes(k) ? 'checked' : ''}></td>`).join('')}</tr>`).join('') || '<tr><td colspan="4">No verified volunteers yet.</td></tr>'}</tbody></table>`;
+        ${['SAFE_WAIT', 'BUDDY'].map((k) => `<td><input type="checkbox" aria-label="${k}" data-change="skill-toggle" data-id="${esc(v.id)}" data-skill="${k}" ${v.skills.includes(k) ? 'checked' : ''}>${k === 'BUDDY' && v.buddyTypes?.length ? `<div class="small">${v.buddyTypes.map((t) => esc(BUDDY_SKILL_LABELS[t].split(' ')[0])).join(', ')}</div>` : ''}</td>`).join('')}
+        <td class="small">${v.record.safeWaits} Safe Wait(s)${v.record.leftEarly ? `, left early ${v.record.leftEarly}×` : ''} · ${v.record.buddyDone} buddy visit(s)${v.record.buddyRating != null ? ` · ${v.record.buddyRating}★` : ''}${v.record.feltUnsafe ? ` · <b class="danger-text">${v.record.feltUnsafe} felt unsafe</b>` : ''}</td></tr>`).join('') || '<tr><td colspan="5">No verified volunteers yet.</td></tr>'}</tbody></table></div>`;
   }
   async function adminPartners() {
     const [{ items }, sp] = await Promise.all([api().req('GET', '/admin/submissions'), api().req('GET', '/admin/sponsors')]);
@@ -270,6 +288,7 @@ export function initCommunity(c) {
   const reload = () => render();
   const actions = {
     'com-sub'(el) { st.communitySub = el.dataset.sub; render(); },
+    'badge-goto'() { st.adminTab = 'community'; st.communitySub = 'skills'; render(); },
     async 'prog-rsvp'(el) { try { await api().req('POST', `/programs/${el.dataset.id}/rsvp`, { going: el.dataset.going === '1' }); toast(el.dataset.going === '1' ? "You're in" : 'Place cancelled', 'ok'); reload(); } catch (e) { quiet(e); } },
     async 'hunt-received'(el) { try { await api().req('POST', `/moneyhunt/${el.dataset.id}/received`, {}); toast('Thank you', 'ok'); reload(); } catch (e) { quiet(e); } },
     async 'promo-copy'(el) { try { await navigator.clipboard.writeText(el.dataset.code); toast('Code copied', 'ok'); } catch { toast(el.dataset.code); } api().req('POST', `/promotions/${el.dataset.id}/event`, { event: 'CLICK' }).catch(() => {}); },
@@ -351,6 +370,14 @@ export function initCommunity(c) {
         const im = await readPhoto(f.image, 1200);
         await api().req('POST', '/admin/promotions', { kind: f.kind.value, brandName: f.brandName.value, title: f.title.value, text: f.text.value, link: f.link.value, coupon: f.coupon.value, videoUrl: f.videoUrl.value, category: f.category.value, audience: f.audience.value, placement: f.placement.value, startsAt: new Date(f.startsAt.value).toISOString(), endsAt: new Date(f.endsAt.value).toISOString(), billing: f.billing.value, images: im ? [im] : [] });
         toast('Saved', 'ok'); reload();
+      } catch (e) { quiet(e); } finally { busy(f, false); }
+    },
+    async 'badge-confirm'(f) {
+      busy(f, true);
+      try {
+        const buddyTypes = Object.keys(BUDDY_SKILL_LABELS).filter((k) => f['bt_' + k]?.checked);
+        await api().req('POST', `/admin/volunteers/${f.dataset.id}/badges`, { gender: f.gender.value, safeWait: !!f.safeWait?.checked, buddyTypes, pharmacy: !!f.pharmacy?.checked, ownerName: f.ownerName?.value || '', note: f.note.value });
+        toast('Saved — the volunteer has been told', 'ok'); reload();
       } catch (e) { quiet(e); } finally { busy(f, false); }
     },
     async 'community-settings'(f) { try { await api().req('PATCH', '/admin/community', { discordUrl: f.discordUrl.value }); toast('Saved', 'ok'); } catch (e) { quiet(e); } },

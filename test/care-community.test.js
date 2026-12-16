@@ -285,3 +285,42 @@ test('Partners: brand form → admin review → paid → shown to the right audi
     assert.ok((await fetch(`${S.base}/public/moneyhunt`).then((r) => r.json())).sponsors.some((x) => x.name === 'Kurnool Traders Association'));
   } finally { close(S); }
 });
+
+test('Badge applications: ticked at registration, confirmed by admin; buddy types; felt-unsafe removes badges', async () => {
+  const { S, W, db } = await setup();
+  try {
+    // A new volunteer (not yet approved) applies while registering.
+    const pid = await idOf(W.pending);
+    assert.equal((await W.pending.call('POST', '/volunteer/badges', { gender: 'female', safeWait: true, buddyTypes: ['CYBER', 'POLICE', 'BOGUS'], pharmacy: { name: 'Sri Sai 24x7 Medicals', address: 'Park Road', lat: HER.lat + 0.001, lng: HER.lng, is24x7: false } })).body.error.code, 'NOT_24X7');
+    const ap = await W.pending.call('POST', '/volunteer/badges', { gender: 'female', safeWait: true, buddyTypes: ['CYBER', 'POLICE', 'BOGUS'], pharmacy: { name: 'Sri Sai 24x7 Medicals', address: 'Park Road', lat: HER.lat + 0.001, lng: HER.lng, is24x7: true } });
+    assert.equal(ap.status, 200, JSON.stringify(ap.body));
+    assert.deepEqual(ap.body.application.buddyTypes, ['CYBER', 'POLICE']);
+    const spot = db().safeSpots.find((x) => x.name === 'Sri Sai 24x7 Medicals');
+    assert.equal(spot.status, 'PROPOSED'); assert.equal(spot.worksHere, pid);
+    assert.equal((await W.user.call('GET', `/care/spots?lat=${HER.lat}&lng=${HER.lng}`)).body.items.length, 0, 'not shown until the admin confirms');
+    // Nothing is a badge yet.
+    assert.deepEqual(db().volunteers.find((v) => v.userId === pid).skills || [], []);
+    const list = (await W.admin.call('GET', '/admin/volunteer-skills')).body.items;
+    assert.ok(list.find((v) => v.id === pid).application.pharmacy.name === 'Sri Sai 24x7 Medicals');
+    assert.equal((await W.admin.call('GET', '/admin/volunteers')).body.items.find((v) => v.userId === pid).badgeApplication.status, 'PENDING');
+    // Admin confirms Safe Wait, only CYBER for buddy, and the pharmacy.
+    const c = await W.admin.call('POST', `/admin/volunteers/${pid}/badges`, { safeWait: true, buddyTypes: ['CYBER'], pharmacy: true, ownerName: 'Venkat' });
+    assert.equal(c.status, 200, JSON.stringify(c.body));
+    assert.deepEqual(c.body.skills.sort(), ['BUDDY', 'SAFE_WAIT']);
+    assert.equal(db().safeSpots.find((x) => x.id === spot.id).status, 'VERIFIED');
+    assert.equal((await W.user.call('GET', `/care/spots?lat=${HER.lat}&lng=${HER.lng}`)).body.items.length, 1);
+    // Buddy matching uses confirmed types: Meena confirmed for POLICE only.
+    await W.admin.call('POST', `/admin/volunteers/${W.ids.meena}/badges`, { gender: 'female', buddyTypes: ['POLICE'] });
+    const cyber = await W.user.call('POST', '/care/buddy', { type: 'CYBER', mode: 'PHONE', slotAt: new Date(Date.now() + 3600e3).toISOString(), womenOnly: true });
+    const r = db().buddyRequests.find((x) => x.id === cyber.body.request.id);
+    assert.ok(!r.alerted.includes(W.ids.meena), 'police-only buddy not asked for cyber');
+    const pol = await W.user.call('POST', '/care/buddy', { type: 'POLICE', mode: 'PHONE', slotAt: new Date(Date.now() + 3600e3).toISOString(), womenOnly: true });
+    assert.ok(db().buddyRequests.find((x) => x.id === pol.body.request.id).alerted.includes(W.ids.meena));
+    // She felt unsafe with Meena → Meena's badges are removed and the admin is told.
+    await W.meena.call('POST', `/care/buddy/${pol.body.request.id}/accept`);
+    await W.meena.call('POST', `/care/buddy/${pol.body.request.id}/update`, { action: 'DONE' });
+    await W.user.call('POST', `/care/buddy/${pol.body.request.id}/update`, { action: 'RATE', stars: 1, feltUnsafe: true });
+    assert.deepEqual(db().volunteers.find((v) => v.userId === W.ids.meena).skills, []);
+    assert.ok(db().notifications.some((n) => n.kind === 'BADGES_REMOVED'));
+  } finally { close(S); }
+});
