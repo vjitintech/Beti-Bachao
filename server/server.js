@@ -52,7 +52,10 @@ export function createServer(opts = {}) {
   // Address used in SMS links. Never taken from a request's Host header on Render (anyone can
   // send any Host); there PUBLIC_URL, else Render's own RENDER_EXTERNAL_URL, is used.
   let publicOrigin = (env.PUBLIC_URL || env.RENDER_EXTERNAL_URL || '').replace(/\/$/, '');
-  const originFromHost = !env.PUBLIC_URL && !env.RENDER_EXTERNAL_URL && env.RENDER !== 'true';
+  if (SECURE && !env.PUBLIC_URL && !env.RENDER_EXTERNAL_URL) console.warn('[config] PUBLIC_URL is not set: SMS links will fall back to map links. Set PUBLIC_URL=https://your-domain.');
+  // Without PUBLIC_URL a development server uses the address it was reached on. Never in production
+// (HTTPS): a caller could set any Host header and SMS links would point to their site.
+const originFromHost = !env.PUBLIC_URL && !env.RENDER_EXTERNAL_URL && env.RENDER !== 'true' && !SECURE;
   const ai = createAi(env, { fetchImpl });
   const backups = env.BACKUP_DIR === 'off' ? null : createBackups({ dir: env.BACKUP_DIR || path.join(path.dirname(store.file), 'backups'), keep: Number(env.BACKUP_KEEP) || 14, keyHex: env.BACKUP_KEY || null });
   store.db.devices ||= [];
@@ -379,8 +382,7 @@ export function createServer(opts = {}) {
   const bearer = (req, url) => {
     const h = String(req.headers.authorization || '');
     if (h.startsWith('Bearer ')) return h.slice(7).trim();
-    // Older app builds (≤ 1.0.34) still pass the login token in the URL; newer ones use a ticket.
-    if (url && url.pathname === '/api/v1/events') return url.searchParams.get('access_token');
+    // Login tokens are never accepted in URLs (they end up in logs); the live-events stream uses a one-time ticket.
     return null;
   };
   // Live updates from the phone app: EventSource can't send headers, so the app swaps its login
@@ -424,10 +426,13 @@ export function createServer(opts = {}) {
   // Client IP for rate limits. Behind Render (Cloudflare in front) the caller can add its own
   // X-Forwarded-For entries, so the leftmost one is never trusted: use Cloudflare's
   // True-Client-IP / CF-Connecting-IP, else the entry our own proxy appended (the last one).
+  const TRUST_CF = env.RENDER === 'true' || env.TRUST_CLOUDFLARE === 'true';
   const ip = (req) => {
     if (TRUST_PROXY) {
-      const cf = String(req.headers['true-client-ip'] || req.headers['cf-connecting-ip'] || '').trim();
-      if (cf) return cf;
+      // Cloudflare's client-IP headers are trusted only where Cloudflare is known to sit in front and
+      // overwrite them (Render, or TRUST_CLOUDFLARE=true). Anywhere else a caller could send them and
+      // choose their own rate-limit bucket, so the address our own proxy appended is used instead.
+      if (TRUST_CF) { const cf = String(req.headers['true-client-ip'] || req.headers['cf-connecting-ip'] || '').trim(); if (cf) return cf; }
       const xff = String(req.headers['x-forwarded-for'] || '').split(',').map((x) => x.trim()).filter(Boolean);
       if (xff.length) return xff[xff.length - 1];
     }
@@ -498,7 +503,7 @@ export function createServer(opts = {}) {
     engine.audit(u.id, 'CONSENT_RECORDED', 'user', u.id, 'location sharing during SOS');
     res.setHeader('Set-Cookie', startSession(res, u, body));
     return { user: meView(u), ...(res.bbToken ? { token: res.bbToken } : {}) };
-  }, { auth: false, limit: [20, 3600e3] });
+  }, { auth: false, limit: [10, 3600e3] });
 
   route('POST', '/auth/login', async ({ body, res }) => {
     const email = String(body.email || '').trim().toLowerCase();
@@ -553,6 +558,12 @@ export function createServer(opts = {}) {
   route('PATCH', '/me/pins', ({ actor, body }) => engine.setPins(actor, body), { limit: [10, 3600e3] });
   route('GET', '/me/incidents', ({ actor }) => ({ items: engine.myIncidents(actor) }));
   route('GET', '/me/export', ({ actor }) => engine.exportMyData(actor));
+  route('PATCH', '/me', ({ actor, body }) => {
+    // Her mobile number is used for password reset, so any change needs her current password.
+    if (!verifyPassword(body.currentPassword || '', engine.user(actor.id).passwordHash)) throw new EngineError(400, 'WRONG_CURRENT_PASSWORD', 'Current password is incorrect');
+    const r = engine.updateMyProfile(actor, { displayName: body.displayName, phone: body.phone });
+    return { ...r, user: meView(engine.user(actor.id)) };
+  }, { limit: [10, 3600e3] });
   route('DELETE', '/me', ({ actor }) => {
     const { evidenceKeys = [], ...r } = engine.deleteMyAccount(actor);
     for (const k of evidenceKeys) media.del(k);
@@ -894,13 +905,16 @@ export function createServer(opts = {}) {
   route('GET', '/admin/moneyhunts/:id/winners/:vid/kit', ({ actor, p }) => engine.socialKit(actor, p.id, p.vid));
   // Sponsor & brand forms on the website: a normal form; the browser sends it as JSON.
   route('POST', '/public/partners', ({ req, body }) => {
-    const logoKey = careImg(body.logo, false, 1024 * 1024);
+    // Anyone can submit this form, so it stays small: a logo up to 300 KB and two images up to 1 MB each,
+    // 5 submissions an hour per IP, and no more than 100 waiting for review at once.
+    if ((store.db.submissions || []).filter((x) => x.status === 'PENDING').length >= 100) throw new EngineError(503, 'REVIEW_QUEUE_FULL', 'We have many submissions waiting for review. Please try again in a few days or email betibachao24x7@gmail.com.');
+    const logoKey = careImg(body.logo, false, 300 * 1024);
     const imageKeys = [];
     try {
-      for (const im of (Array.isArray(body.images) ? body.images : []).slice(0, 4)) imageKeys.push(careImg(im, true, 2 * 1024 * 1024));
+      for (const im of (Array.isArray(body.images) ? body.images : []).slice(0, 2)) imageKeys.push(careImg(im, true, 1024 * 1024));
       return engine.submitPartner({ ...body, logoKey, imageKeys }, { ipHash: sha256('partner:' + ip(req)) });
     } catch (e) { for (const k of [logoKey, ...imageKeys]) if (k) media.del(k); throw e; }
-  }, { auth: false, maxBody: 12 * 1024 * 1024, limit: [10, 3600e3] });
+  }, { auth: false, maxBody: 3 * 1024 * 1024, limit: [5, 3600e3] });
   route('POST', '/public/partners/status', ({ body }) => engine.partnerStatus(body.ref, body.email), { auth: false, limit: [30, 3600e3] });
   route('GET', '/admin/submissions', ({ actor }) => engine.listSubmissions(actor));
   route('POST', '/admin/submissions/:id/review', ({ actor, p, body }) => engine.reviewSubmission(actor, p.id, body));
@@ -954,7 +968,7 @@ export function createServer(opts = {}) {
   route('POST', '/admin/volunteers/:id/review', ({ actor, p, body }) => engine.reviewVolunteer(actor, p.id, body));
   route('GET', '/admin/abuse-reports', ({ actor }) => ({ items: engine.listAbuse(actor) }));
   route('POST', '/admin/abuse-reports/:id/resolve', ({ actor, p, body }) => engine.resolveAbuse(actor, p.id, body));
-  route('GET', '/admin/integrations', ({ actor }) => { engine.requireRole(actor, 'admin', 'operator'); return { items: [
+  route('GET', '/admin/integrations', ({ actor }) => { engine.requireRole(actor, 'admin'); return { items: [
     { name: 'Database', status: store.pg ? (store.pg.status.ok ? 'POSTGRESQL' : 'POSTGRESQL ERROR') : 'LOCAL FILE', note: store.pg ? (store.pg.status.ok ? `Every change is saved to PostgreSQL${store.pg.status.lastWriteAt ? ` (last ${store.pg.status.lastWriteAt})` : ''}.` : `Last write failed: ${store.pg.status.lastError}. Data is kept locally and retried.`) : 'Set DATABASE_URL so data survives redeploys on hosts that wipe disks.' },
     { name: 'Police / ambulance (112)', status: 'MANUAL', note: 'Not contacted automatically. Operators phone 112 and record the handoff in the console.' },
     { name: 'App push (Firebase, Android + iPhone)', status: fcm ? 'ACTIVE' : 'NOT CONFIGURED', note: fcm ? `${store.db.devices.length} app device(s) registered.` : 'Set FCM_SERVICE_ACCOUNT to send alarm alerts to the phone apps.' },
@@ -980,7 +994,10 @@ export function createServer(opts = {}) {
     const file = path.normalize(path.join(PUBLIC, rel));
     if (!file.startsWith(PUBLIC + path.sep)) return err(res, 400, 'BAD_PATH');
     fs.stat(file, (e, st) => {
-      if (e || !st.isFile()) { res.writeHead(404, { 'Content-Type': 'text/plain', ...securityHeaders(SECURE) }); return res.end('Not found'); }
+      if (e || !st.isFile()) { // friendly page that reveals nothing about the server (GIGW: custom error pages)
+        res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', ...securityHeaders(SECURE) });
+        return fs.createReadStream(path.join(PUBLIC, '404.html')).on('error', () => res.end('Not found')).pipe(res);
+      }
       const ext = path.extname(file);
       const gz = /\.(js|css|html|json|svg|webmanifest|txt)$/.test(file) && gzipOk(res);
       res.writeHead(200, { ...(gz ? { 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' } : {}), 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': ext === '.html' || file.endsWith('sw.js') ? 'no-cache' : file.includes(`${path.sep}vendor${path.sep}`) ? 'public, max-age=2592000, immutable' : 'public, max-age=300', ...(file.endsWith(`${path.sep}blink-frame.html`) ? blinkFrameHeaders(SECURE) : securityHeaders(SECURE)) });
@@ -998,7 +1015,7 @@ export function createServer(opts = {}) {
       res.on('finish', () => { if (env.ACCESS_LOG === 'off' || (url.pathname === '/api/v1/health' && res.statusCode < 400)) return; console.log(JSON.stringify({ level: res.statusCode >= 500 ? 'error' : res.statusCode >= 400 ? 'warn' : 'info', type: 'http', rid, method: req.method, path: url.pathname.replace(/[0-9a-f]{8}-[0-9a-f-]{27,}/g, ':id').replace(/\/[a-f0-9]{32}$/, '/:token'), status: res.statusCode, ms: Number((process.hrtime.bigint() - t0) / 1000000n) })); });
     }
     if (/^\/[ts]\/[a-f0-9]{32}$/.test(url.pathname)) return serveStatic(req, res, '/track.html');
-    if (['/privacy', '/delete-account', '/download', '/about', '/vision', '/press', '/contact', '/partners'].includes(url.pathname)) return serveStatic(req, res, url.pathname + '.html');
+    if (['/privacy', '/delete-account', '/download', '/about', '/vision', '/press', '/contact', '/partners', '/policies', '/accessibility', '/sitemap'].includes(url.pathname)) return serveStatic(req, res, url.pathname + '.html');
     // Short, permanent link to the newest Android app (fixed destination: our own GitHub release).
     if (url.pathname === '/apk') { res.writeHead(302, { Location: env.APK_URL || 'https://github.com/vjitintech/Beti-Bachao/releases/download/android-latest/BetiBachao24x7.apk', 'Cache-Control': 'no-store' }); return res.end(); }
     // Uptime monitors (UptimeRobot etc.) often probe /health with HEAD — answer like the API health check.

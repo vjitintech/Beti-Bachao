@@ -1,16 +1,16 @@
-import { createApi, uuid } from './api.js?v=mxscz7n9';
-import { t, setLang, detectLang, LANGS, lang, sosWords, speechLang, ownSosWords, sosVoiceLang } from './i18n.js?v=mxscz7n9';
-import { esc, $, $$, toast, modal, fmtTime, ago, radarSvg, ppiSvg, ppiTable, niceRange, stepRange } from './ui.js?v=mxscz7n9';
-import { liveMapHtml, syncMaps, animateMaps, recentre } from './livemap.js?v=mxscz7n9';
-import { geo, battery, keepAwake, vibrate, siren, ringer, shake, voice, recorder, contacts, mapsLink, smsHref, whatsappHref, nativeShare, safeWalk, prefs, store } from './safety.js?v=mxscz7n9';
-import { TRAINING_MODULES } from '../core/engine.js?v=mxscz7n9';
-import { isNative, platform, native, serverUrl, setServerUrl } from './native.js?v=mxscz7n9';
-import { initProtect } from './protect-ui.js?v=mxscz7n9';
-import { initKhoj } from './khoj-ui.js?v=mxscz7n9';
-import { initCare } from './care-ui.js?v=mxscz7n9';
-import { initCommunity } from './community-ui.js?v=mxscz7n9';
-import { a11y, announce, speakStatus } from './a11y.js?v=mxscz7n9';
-import { phoneInput, readPhone, guessCountry, bindPhoneFields } from './phone.js?v=mxscz7n9';
+import { createApi, uuid } from './api.js?v=mxsf23sd';
+import { t, setLang, detectLang, LANGS, lang, sosWords, speechLang, ownSosWords, sosVoiceLang } from './i18n.js?v=mxsf23sd';
+import { esc, $, $$, toast, modal, fmtTime, ago, radarSvg, ppiSvg, ppiTable, niceRange, stepRange } from './ui.js?v=mxsf23sd';
+import { liveMapHtml, syncMaps, animateMaps, recentre } from './livemap.js?v=mxsf23sd';
+import { geo, battery, keepAwake, vibrate, siren, ringer, shake, voice, recorder, contacts, mapsLink, smsHref, whatsappHref, nativeShare, safeWalk, prefs, store } from './safety.js?v=mxsf23sd';
+import { TRAINING_MODULES } from '../core/engine.js?v=mxsf23sd';
+import { isNative, platform, native, serverUrl, setServerUrl } from './native.js?v=mxsf23sd';
+import { initProtect } from './protect-ui.js?v=mxsf23sd';
+import { initKhoj } from './khoj-ui.js?v=mxsf23sd';
+import { initCare } from './care-ui.js?v=mxsf23sd';
+import { initCommunity } from './community-ui.js?v=mxsf23sd';
+import { a11y, announce, speakStatus } from './a11y.js?v=mxsf23sd';
+import { phoneInput, readPhone, guessCountry, bindPhoneFields } from './phone.js?v=mxsf23sd';
 let P = null; // autonomous-protection screens (protect-ui.js), set up in boot()
 let K = null; // Khoj missing-child screens (khoj-ui.js)
 let CARE = null; // Safe Spots, Safe Wait, Report with a Buddy (care-ui.js)
@@ -96,7 +96,7 @@ function notifyChange(key, sig, message, kind = 'ok') {
   toast(message, kind, 8000);
   try { announce(message); } catch {}
 }
-const infoTip = (label, html) => `<details class="info-tip"><summary aria-label="${esc(label)}">ⓘ <span>${esc(label)}</span></summary><div class="small">${html}</div></details>`;
+const infoTip = (label, html) => `<details class="info-tip"><summary><span aria-hidden="true">ⓘ </span><span>${esc(label)}</span></summary><div class="small">${html}</div></details>`;
 
 // Live tracking of every accepted responder on a PPI radar scope + multi-target readout.
 const distText = (km) => (km == null ? '' : km < 1 ? `${Math.round(km * 1000)} m` : `${km} km`);
@@ -310,7 +310,7 @@ function viewLanding() {
       </ul>
     </section>
     ${isNative || !COM ? '' : COM.landingSection()}
-    ${isNative ? '' : '<nav class="landing-links" aria-label="About Beti Bachao"><a href="/about">About us</a><a href="/vision">Vision &amp; mission</a><a href="/press">Press</a><a href="/partners">Sponsor &amp; advertise</a><a href="/contact">Contact us</a></nav>'}
+    ${isNative ? '' : '<nav class="landing-links" aria-label="About Beti Bachao"><a href="/about">About us</a><a href="/vision">Vision &amp; mission</a><a href="/press">Press</a><a href="/partners">Sponsor &amp; advertise</a><a href="/contact">Contact us</a><a href="/privacy">Privacy</a><a href="/policies">Website policies</a><a href="/accessibility">Accessibility</a><a href="/sitemap">Sitemap</a></nav>'}
   `);
 }
 
@@ -815,6 +815,7 @@ async function viewSettings() {
     ${versionCard()}
     <section class="card"><h2>🛡️ ${esc(t('privacy'))}</h2>
       <p class="muted">Signed in as ${esc(me.displayName)} (${esc(me.role)}).${window.BB_APP_BUILD ? ` · App ${esc(String(window.BB_APP_BUILD).replace(/\((\w{7})\w*\)/, '($1)'))}` : ''}${isNative ? ` · Server ${esc(serverUrl().replace(/^https?:\/\//, ''))} <a href="#/connect">Change</a>` : ''}</p>
+      ${['user', 'volunteer'].includes(me.role) ? `<details data-keep="fix-details"><summary>Correct my details</summary><form data-form="profile" class="form"><label>Name<input name="displayName" required maxlength="60" autocomplete="name" value="${esc(me.displayName)}"></label><label>Mobile number<input name="phone" type="tel" required autocomplete="tel" value="${esc(me.phone || '')}"></label><label>Current password<input name="currentPassword" type="password" required autocomplete="current-password"></label><button class="btn btn-secondary">Save my details</button><p class="small muted">To change your email, write to betibachao24x7@gmail.com.</p></form></details>` : ''}
       <div class="row">${['user', 'volunteer'].includes(me.role) ? '<button class="btn btn-ghost" data-act="export">Download my data</button><button class="btn btn-ghost danger-text" data-act="delete-account">Delete my account</button>' : ''}<button class="btn btn-ghost" data-act="report-abuse">Report a concern</button></div>
     </section>
   `);
@@ -1606,6 +1607,7 @@ const forms = {
     if (ph.problem) { f.phone.focus(); return toast(ph.problem, 'error'); }
     try { const r = await st.api.register({ displayName: f.displayName.value, email: f.email.value, password: f.password.value, role: f.role.value, countryCode: f.countryCode.value, phone: ph.e164, consent: true }); st.me = r.user; st.api.connect(); afterLogin(); } catch (e) { showErr(e); }
   },
+  async profile(f) { try { await st.api.req('PATCH', '/me', { displayName: f.displayName.value, phone: f.phone.value, currentPassword: f.currentPassword.value }); st.me = (await st.api.me()).user; toast('Your details are saved', 'ok'); render(); } catch (e) { showErr(e); } },
   async pins(f) { try { await st.api.setPins({ cancelPin: f.cancelPin.value, duressPin: f.duressPin.value || null }); st.me = (await st.api.me()).user; toast('PINs saved', 'ok'); render(); } catch (e) { showErr(e); } },
   contact(f) { if (contacts.add(f.name.value, f.phone.value)) { syncContactsToServer(); render(); } else toast('Enter a name and a valid phone (max 10 contacts)', 'error'); },
   safewalk(f) { safeWalk.start(Math.max(1, Math.min(240, Number(f.minutes.value) || 15))); toast(t('safe_walk') + ' ✓', 'ok'); render(); },

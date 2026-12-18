@@ -1,6 +1,6 @@
 // Community screens: programs & events (free or paid), Money-Hunt (volunteer + admin),
 // offers & promotions, sponsors, partner submissions, Discord link, admin community tab.
-import { readPhoto, BADGE_QUESTIONS, BUDDY_SKILL_LABELS } from './care-ui.js?v=mxscz7n9';
+import { readPhoto, BADGE_QUESTIONS, BUDDY_SKILL_LABELS } from './care-ui.js?v=mxsf23sd';
 
 export function initCommunity(c) {
   const { st, esc, toast, modal, showErr, go, render, geo, shell, pretty } = c;
@@ -133,7 +133,7 @@ export function initCommunity(c) {
       else if (sub === 'care') body = await adminCare();
       else body = await adminSettings();
     } catch (e) { body = `<p class="alert alert-danger">${esc(e.message)}</p>`; }
-    return `<div class="subtabs" role="tablist">${SUBS.map(([k, l]) => `<button class="tab ${k === sub ? 'active' : ''}" aria-selected="${k === sub}" data-act="com-sub" data-sub="${k}">${esc(l)}</button>`).join('')}</div>${body}`;
+    return `<div class="subtabs" role="tablist">${SUBS.map(([k, l]) => `<button role="tab" class="tab ${k === sub ? 'active' : ''}" aria-selected="${k === sub}" data-act="com-sub" data-sub="${k}">${esc(l)}</button>`).join('')}</div>${body}`;
   }
   async function adminHunt() {
     const [{ items }, sp] = await Promise.all([api().req('GET', '/admin/moneyhunts'), api().req('GET', '/admin/sponsors')]);

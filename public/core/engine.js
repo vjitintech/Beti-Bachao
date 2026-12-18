@@ -15,13 +15,13 @@
 //   • escalation adapter is SIMULATED until a real integration is approved
 //   • append-only, hash-chained audit log
 
-import { haversineKm, isValidLatLng, approxPoint, distanceBand, approxEtaMinutes, impliedSpeedKmh, bearingDeg } from './geo.js?v=mxscz7n9';
-import { DEFAULT_CONFIG, COUNTRIES, validateConfig } from './config.js?v=mxscz7n9';
-import { protectMethods, duplicateIn, phoneKey } from './protect.js?v=mxscz7n9';
-import { toE164, dialInfo } from './dial.js?v=mxscz7n9';
-import { khojMethods } from './khoj.js?v=mxscz7n9';
-import { careMethods } from './care.js?v=mxscz7n9';
-import { communityMethods } from './community.js?v=mxscz7n9';
+import { haversineKm, isValidLatLng, approxPoint, distanceBand, approxEtaMinutes, impliedSpeedKmh, bearingDeg } from './geo.js?v=mxsf23sd';
+import { DEFAULT_CONFIG, COUNTRIES, validateConfig } from './config.js?v=mxsf23sd';
+import { protectMethods, duplicateIn, phoneKey } from './protect.js?v=mxsf23sd';
+import { toE164, dialInfo } from './dial.js?v=mxsf23sd';
+import { khojMethods } from './khoj.js?v=mxsf23sd';
+import { careMethods } from './care.js?v=mxsf23sd';
+import { communityMethods } from './community.js?v=mxsf23sd';
 
 export const S = Object.freeze({
   CREATED: 'CREATED',
@@ -232,7 +232,7 @@ export class Engine {
     if (!['user', 'volunteer', 'operator', 'admin', 'police'].includes(role)) fail(400, 'INVALID_ROLE');
     const em = String(email || '').trim().toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) fail(400, 'INVALID_EMAIL', 'A valid email is required');
-    if (this.db.users.some((u) => u.email === em)) fail(409, 'EMAIL_TAKEN', 'An account with this email exists');
+    if (this.db.users.some((u) => u.email === em)) { this.audit('anonymous', 'REGISTER_DUPLICATE', 'user', 'unknown'); fail(409, 'EMAIL_TAKEN', 'We could not create an account with these details. If you already have an account, log in or use Forgot password.'); }
     const name = String(displayName || '').trim().slice(0, 60);
     if (!name) fail(400, 'INVALID_NAME', 'Display name is required');
     // A local number from an older app ("98765 43210") gets the account country's dial code.
@@ -838,6 +838,7 @@ export class Engine {
     changed.push(...this.khojTick(now));
     changed.push(...this.careTick(now));
     changed.push(...this.communityTick(now));
+    this.retentionTick(now);
     return changed;
   }
 
@@ -1082,7 +1083,7 @@ export class Engine {
   }
 
   // ---------- admin ----------
-  getConfig(actor) { this.requireRole(actor, 'operator', 'admin'); return { config: this.cfg, countries: COUNTRIES, closureReasons: OPERATOR_CLOSURE_REASONS }; }
+  getConfig(actor) { this.requireRole(actor, 'admin'); return { config: this.cfg, countries: COUNTRIES, closureReasons: OPERATOR_CLOSURE_REASONS }; }
 
   patchConfig(actor, patch) {
     const a = this.requireRole(actor, 'admin');
@@ -1094,7 +1095,7 @@ export class Engine {
   }
 
   listVolunteers(actor) {
-    this.requireRole(actor, 'admin', 'operator');
+    this.requireRole(actor, 'admin'); // phones, emails and ID checks: admin only (least privilege)
     return this.db.volunteers.filter((v) => this.user(v.userId)?.status !== 'DELETED').map((v) => ({ userId: v.userId, displayName: this.user(v.userId)?.displayName, email: this.user(v.userId)?.email, request: (({ contactPhone, area, submittedAt, status, call, checklist } = {}) => ({ contactPhone, area, submittedAt, status, call, aadhaarMasked: checklist?.aadhaarMasked || null }))([...this.db.verifications].reverse().find((r) => r.volunteerId === v.userId) || {}), stats: this.volunteerStats(v.userId), accountStatus: this.user(v.userId)?.status, verificationStatus: v.verificationStatus, trainingDone: v.trainingCompleted.length, trainingTotal: TRAINING_MODULES.length, available: v.available, noShowCount: v.noShowCount, suspendedReason: v.suspendedReason, eligibility: this.volunteerEligibility(v), badgeApplication: v.badgeApplication ? { status: v.badgeApplication.status } : null }));
   }
 
@@ -1215,7 +1216,7 @@ export class Engine {
     return { id: r.id, status: r.status };
   }
 
-  listAbuse(actor) { this.requireRole(actor, 'admin', 'operator'); return this.db.abuseReports.slice().reverse().map((r) => ({ ...r, reporter: this.user(r.reporterId)?.displayName })); }
+  listAbuse(actor) { this.requireRole(actor, 'admin'); return this.db.abuseReports.slice().reverse().map((r) => ({ ...r, reporter: this.user(r.reporterId)?.displayName })); }
 
   resolveAbuse(actor, id, { resolution }) {
     const a = this.requireRole(actor, 'admin');
@@ -1234,6 +1235,25 @@ export class Engine {
   }
 
   // Data-subject rights: export and delete own data (requester).
+  // Right to correction (DPDP Act s.12, GDPR Art. 16): she can fix her name and mobile number herself.
+  updateMyProfile(actor, { displayName, phone } = {}) {
+    const u = this.requireRole(actor, 'user', 'volunteer');
+    const changed = [];
+    if (displayName !== undefined) {
+      const name = String(displayName || '').trim().slice(0, 60);
+      if (!name) fail(400, 'INVALID_NAME', 'Name is required');
+      if (name !== u.displayName) { u.displayName = name; changed.push('name'); }
+    }
+    if (phone !== undefined) {
+      const raw = phone && u.countryCode && dialInfo(u.countryCode) && !/^\s*(\+|00)/.test(String(phone)) ? toE164(u.countryCode, phone) : phone;
+      const ph = raw ? normPhone(raw) : null;
+      if (!ph) fail(400, 'INVALID_PHONE', 'Enter a valid mobile number');
+      if (ph !== u.phone) { u.phone = ph; changed.push('phone'); }
+    }
+    if (changed.length) { u.updatedAt = this.iso(); this.audit(u.id, 'PROFILE_CORRECTED', 'user', u.id, changed.join(',')); }
+    return { ok: true, changed };
+  }
+
   exportMyData(actor) {
     const u = this.requireRole(actor, 'user', 'volunteer');
     const incIds = new Set(this.db.incidents.filter((i) => i.requesterId === u.id).map((i) => i.id));

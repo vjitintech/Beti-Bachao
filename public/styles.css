@@ -696,7 +696,9 @@ label { font-weight: 600; font-size: .92rem; color: var(--ink); }
 .press-quote { margin: 1rem 0; padding: 4px 0 4px 16px; border-inline-start: 4px solid var(--plum); }
 .press-quote p { font-size: 1.05rem; }
 .press-quote footer { color: var(--ink-2); font-size: .9rem; }
-.contact-form { display: grid; gap: 12px; }
+.contact-form { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+.contact-form > *, .contact-form label { min-width: 0; }
+.contact-form input, .contact-form select, .contact-form textarea { max-width: 100%; box-sizing: border-box; }
 .form-error { color: var(--sos); font-weight: 600; margin: 0; }
 .alert-callout { border-color: color-mix(in srgb, var(--sos) 35%, var(--line)); }
 .site-foot { border-top: 1px solid var(--line); margin-top: 24px; padding: 16px; text-align: center; color: var(--ink-2); font-size: .85rem; }

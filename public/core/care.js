@@ -2,10 +2,10 @@
 // (a volunteer stays with her until her ride arrives) and Report with a Buddy.
 // Everything here is additive: SOS dispatch, trips and Khoj are untouched; a Safe Wait that
 // is not answered starts an ordinary SOS through createIncident().
-import { haversineKm, isValidLatLng } from './geo.js?v=mxscz7n9';
+import { haversineKm, isValidLatLng } from './geo.js?v=mxsf23sd';
 
 export const CARE = Object.freeze({
-  SPOT_RADIUS_M: 100,          // a volunteer must be this close to propose or verify a pharmacy
+  SPOT_RADIUS_M: 100, CARE_RETENTION_DAYS: 90, SOS_RETENTION_DAYS: 730,          // a volunteer must be this close to propose or verify a pharmacy
   SPOT_RECHECK_DAYS: 90,
   SPOT_FLAGS_TO_HIDE: 2,
   WAIT_RADIUS_KM: 3,
@@ -393,6 +393,23 @@ export const careMethods = {
   waitRequestsFor(actor) {
     const { u } = this.careVolunteer(actor);
     return { items: (this.db.waits || []).filter((w) => (w.alerted.includes(u.id) || w.companionId === u.id) && (w.status === 'ACTIVE' || this.now() - Date.parse(w.endedAt) < 1800e3)).slice(-10).reverse().map((w) => this.waitView(actor, w)) };
+  },
+
+  // Storage limitation (DPDP Act s.8(7), GDPR Art. 5(1)(e)): what the privacy policy promises is enforced here,
+  // at most once an hour. Exact locations, chats and notes are removed; counts for impact reports stay.
+  retentionTick(now = this.now()) {
+    if (this.db.retentionAt && now - Date.parse(this.db.retentionAt) < 3600e3) return 0;
+    this.db.retentionAt = this.iso(now);
+    const day = 86400e3; let n = 0;
+    const old = (iso, days) => iso && now - Date.parse(iso) > days * day;
+    for (const w of this.db.waits || []) if (w.status !== 'ACTIVE' && !w.purgedAt && old(w.endedAt, CARE.CARE_RETENTION_DAYS)) { Object.assign(w, { messages: [], start: null, last: null, vehicle: '', waitingFor: '', purgedAt: this.iso(now) }); n++; }
+    for (const r of this.db.buddyRequests || []) if (['DONE', 'CANCELLED', 'EXPIRED'].includes(r.status) && !r.purgedAt && old(r.doneAt || r.createdAt, CARE.CARE_RETENTION_DAYS)) { Object.assign(r, { messages: [], note: '', meetPlace: '', area: null, purgedAt: this.iso(now) }); n++; }
+    for (const t of this.db.trips || []) if (t.status !== 'ACTIVE' && !t.purgedAt && old(t.endedAt, CARE.CARE_RETENTION_DAYS)) { Object.assign(t, { points: [], last: null, purgedAt: this.iso(now) }); n++; }
+    const closed = new Set();
+    for (const inc of this.db.incidents || []) if (inc.closedAt && !inc.purgedAt && old(inc.closedAt, CARE.SOS_RETENTION_DAYS)) { inc.note = null; inc.purgedAt = this.iso(now); closed.add(inc.id); n++; }
+    if (closed.size) this.db.locations = this.db.locations.filter((l) => !closed.has(l.incidentId));
+    if (n) this.audit('system', 'RETENTION_APPLIED', 'records', String(n), `care/trips ${CARE.CARE_RETENTION_DAYS} d, SOS ${CARE.SOS_RETENTION_DAYS} d`);
+    return n;
   },
 
   careTick(now = this.now()) {

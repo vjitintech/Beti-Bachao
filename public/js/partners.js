@@ -35,7 +35,7 @@
         if (body.startsAt) body.startsAt = new Date(body.startsAt + 'T00:00:00').toISOString();
         if (body.endsAt) body.endsAt = new Date(body.endsAt + 'T23:59:59').toISOString();
         if (form.logo?.files?.[0]) body.logo = await shrink(form.logo.files[0], 400);
-        if (form.images?.files?.length) body.images = await Promise.all([...form.images.files].slice(0, 4).map((f) => shrink(f, 1200)));
+        if (form.images?.files?.length) body.images = await Promise.all([...form.images.files].slice(0, 2).map((f) => shrink(f, 1200)));
         const r = await post('/public/partners', body);
         form.innerHTML = `<p><b>Thank you!</b> Your reference is <b>${r.ref}</b>. Our team will review it and contact you at the email or phone you gave. You can check the status below.</p>`;
       } catch (ex) { err.textContent = ex.message; err.hidden = false; btn.disabled = false; btn.textContent = 'Try again'; }

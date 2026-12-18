@@ -90,3 +90,71 @@ test('VAPT: logout ends the session; security headers and cookie flags are set',
     assert.equal((await fetch(S.base + '/me', { headers: { Origin: 'https://evil.example' } })).headers.get('access-control-allow-origin'), null);
   } finally { S.app.server.close(); }
 });
+
+test('VAPT retest: L2–L6 and I1', async () => {
+  const S = await boot(null, { TRUST_PROXY: 'true' });
+  try {
+    const W = await world(S.base);
+    // L2: duplicate sign-up gets a generic message and is audited
+    const dup = await client(S.base).register('Y', 'aamani@test.betibachao.app', 'user');
+    assert.equal(dup.status, 409);
+    assert.doesNotMatch(dup.body.error.message, /exists/i);
+    assert.ok(S.app.store.db.audit.some((e) => e.action === 'REGISTER_DUPLICATE'));
+    // L4: a client-supplied True-Client-IP no longer picks the rate-limit bucket
+    const S1 = await boot(null, { TRUST_PROXY: 'true', RATE_LIMIT_MULTIPLIER: '1' });
+    try {
+      const hits = [];
+      for (let i = 0; i < 12; i++) hits.push((await post(S1, '/auth/login', { email: 'nobody' + i + '@t.app', password: 'x' }, { 'True-Client-IP': '203.0.113.' + i })).status);
+      assert.ok(hits.includes(429), 'per-IP login limit still applies when True-Client-IP varies: ' + hits.join(','));
+    } finally { S1.app.server.close(); }
+    // L5: login token in the URL is refused on the live-events stream
+    const m = await fetch(S.base + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-BB-CSRF': '1', 'X-Forwarded-For': '198.51.100.7' }, body: JSON.stringify({ email: 'meena@test.betibachao.app', password: 'test-password-123', client: 'mobile' }) }).then((r) => r.json());
+    assert.ok(m.token);
+    const ev = await withTimeout(fetch(S.base + '/events?access_token=' + m.token).then((r) => ({ status: r.status })));
+    assert.equal(ev.status, 401);
+    // I1: operators no longer read admin settings, integrations, the volunteer list or abuse reports
+    await W.admin.call('POST', '/admin/staff', { displayName: 'Op', email: 'op2@test.betibachao.app', role: 'operator', password: 'temporary-pass-1234' });
+    const op = client(S.base);
+    const secret = (await op.call('POST', '/auth/login', { email: 'op2@test.betibachao.app', password: 'temporary-pass-1234' })).body.mfaEnroll.secret;
+    assert.equal((await op.call('POST', '/auth/login', { email: 'op2@test.betibachao.app', password: 'temporary-pass-1234', mfaCode: totp(secret) })).status, 200);
+    for (const p of ['/admin/config', '/admin/integrations', '/admin/volunteers', '/admin/abuse-reports']) assert.equal((await op.call('GET', p)).status, 403, p);
+    assert.equal((await op.call('GET', '/operator/incidents')).status, 200);
+  } finally { S.app.server.close(); }
+});
+
+test('VAPT retest: L3 production never trusts the Host header; L6 partner uploads are capped', async () => {
+  const S = await boot(null, { COOKIE_SECURE: 'true' });
+  try {
+    const W = await world(S.base);
+    await fetch(S.base + '/public-config', { headers: { Host: 'evil.example' } });
+    await W.user.call('PUT', '/me/contacts', { contacts: [{ name: 'Amma', phone: '+919811111111' }] });
+    await W.user.call('POST', '/me/trip', { destination: { lat: HER.lat + 0.02, lng: HER.lng, label: 'Hostel' }, expectedMin: 25, vehicle: 'AP39TX1234', location: { ...HER, accuracyM: 10 } });
+    await new Promise((r) => setTimeout(r, 300));
+    const texts = JSON.stringify(S.app.store.db);
+    assert.doesNotMatch(texts, /evil\.example/);
+    const big = { data: Buffer.alloc(400 * 1024, 1).toString('base64') };
+    const r = await post(S, '/public/partners', { kind: 'SPONSOR', company: 'Acme', contactName: 'Anu', email: 'a@acme.in', phone: '+919999999999', acceptRules: true, logo: big });
+    assert.ok([400, 413].includes(r.status), String(r.status));
+  } finally { S.app.server.close(); }
+});
+
+test('Privacy: she can correct her details; old records are trimmed on schedule', async () => {
+  const S = await boot();
+  try {
+    const W = await world(S.base);
+    assert.equal((await W.user.call('PATCH', '/me', { displayName: 'Aamani R', phone: '+919811100000' })).status, 400, 'password required');
+    const r = await W.user.call('PATCH', '/me', { displayName: 'Aamani R', phone: '+919811100000', currentPassword: 'test-password-123' });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.user.displayName, 'Aamani R');
+    assert.equal(r.body.user.phone, '+919811100000');
+    assert.equal((await W.admin.call('PATCH', '/me', { displayName: 'x', currentPassword: 'x' })).status, 400);
+    // retention: a trip that ended 100 days ago loses its route
+    const db = S.app.store.db;
+    db.trips = [{ id: 't1', userId: 'u', status: 'ARRIVED', endedAt: new Date(Date.now() - 100 * 864e5).toISOString(), points: [{ lat: 1, lng: 1 }], last: { lat: 1, lng: 1 } }];
+    db.retentionAt = null;
+    const n = S.app.engine.retentionTick();
+    assert.ok(n >= 1);
+    assert.deepEqual(db.trips[0].points, []);
+    assert.ok(db.audit.some((e) => e.action === 'RETENTION_APPLIED'));
+  } finally { S.app.server.close(); }
+});

@@ -17,7 +17,7 @@ const post = (base, p, body, headers = {}) => fetch(base + p, { method: 'POST', 
 const fakeSms = async () => ({ status: 200, ok: true, json: async () => ({ type: 'success' }) });
 
 test('spoofed X-Forwarded-For entries do not bypass per-IP limits', async () => {
-  const S = await start({ TRUST_PROXY: 'true', SMS_PROVIDER: 'msg91', MSG91_AUTH_KEY: 'k', MSG91_TEMPLATE_OTP: 't' }, fakeSms);
+  const S = await start({ TRUST_PROXY: 'true', TRUST_CLOUDFLARE: 'true', SMS_PROVIDER: 'msg91', MSG91_AUTH_KEY: 'k', MSG91_TEMPLATE_OTP: 't' }, fakeSms);
   const codes = [];
   for (let i = 0; i < 7; i++) codes.push((await post(S.base, '/auth/reset/request', { email: 'x@example.com' }, { 'X-Forwarded-For': `198.51.100.${i}, 203.0.113.9` })).status);
   assert.deepEqual(codes, [200, 200, 200, 200, 200, 429, 429]);
@@ -28,7 +28,7 @@ test('spoofed X-Forwarded-For entries do not bypass per-IP limits', async () => 
 
 test('reset codes are limited per account, whatever the IP', async () => {
   let sent = 0;
-  const S = await start({ TRUST_PROXY: 'true', RATE_LIMIT_MULTIPLIER: '50', SMS_PROVIDER: 'msg91', MSG91_AUTH_KEY: 'k', MSG91_TEMPLATE_OTP: 't' }, async (u) => { if (String(u).includes('msg91')) sent++; return fakeSms(); });
+  const S = await start({ TRUST_PROXY: 'true', TRUST_CLOUDFLARE: 'true', RATE_LIMIT_MULTIPLIER: '50', SMS_PROVIDER: 'msg91', MSG91_AUTH_KEY: 'k', MSG91_TEMPLATE_OTP: 't' }, async (u) => { if (String(u).includes('msg91')) sent++; return fakeSms(); });
   const c = client(S.base); await c.register('Riya', 'riya@example.com', 'user');
   for (let i = 0; i < 6; i++) await post(S.base, '/auth/reset/request', { email: 'riya@example.com' }, { 'True-Client-IP': `192.0.2.${i}` });
   await new Promise((r) => setTimeout(r, 200));
