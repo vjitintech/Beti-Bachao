@@ -2,7 +2,7 @@
 // (a volunteer stays with her until her ride arrives) and Report with a Buddy.
 // Everything here is additive: SOS dispatch, trips and Khoj are untouched; a Safe Wait that
 // is not answered starts an ordinary SOS through createIncident().
-import { haversineKm, isValidLatLng } from './geo.js?v=mxpq6l2e';
+import { haversineKm, isValidLatLng } from './geo.js?v=mxscz7n9';
 
 export const CARE = Object.freeze({
   SPOT_RADIUS_M: 100,          // a volunteer must be this close to propose or verify a pharmacy

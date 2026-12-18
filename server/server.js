@@ -22,7 +22,7 @@ import { createSms } from './sms.js';
 import { createRouting } from './routing.js';
 import { createAi } from './ai.js';
 import { createBackups } from './backup.js';
-import { uuid, sha256, hashPassword, verifyPassword, hashSecret, newTotpSecret, verifyTotp, totp, RateLimiter, securityHeaders, blinkFrameHeaders } from './security.js';
+import { uuid, sha256, hashPassword, verifyPassword, hashSecret, newTotpSecret, verifyTotp, totpStep, totp, RateLimiter, securityHeaders, blinkFrameHeaders } from './security.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = path.join(ROOT, 'public');
@@ -373,7 +373,7 @@ export function createServer(opts = {}) {
   }
   function parseCookies(req) {
     const out = {};
-    for (const part of (req.headers.cookie || '').split(';')) { const i = part.indexOf('='); if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim()); }
+    for (const part of (req.headers.cookie || '').split(';')) { const i = part.indexOf('='); if (i > 0) { const v = part.slice(i + 1).trim(); try { out[part.slice(0, i).trim()] = decodeURIComponent(v); } catch { out[part.slice(0, i).trim()] = v; } } }
     return out;
   }
   const bearer = (req, url) => {
@@ -518,12 +518,17 @@ export function createServer(opts = {}) {
           const label = encodeURIComponent(`Beti Bachao:${u.email}`);
           return { mfaEnroll: { secret: u.pendingMfaSecret, otpauthUri: `otpauth://totp/${label}?secret=${u.pendingMfaSecret}&issuer=Beti%20Bachao&algorithm=SHA1&digits=6&period=30` } };
         }
-        if (!verifyTotp(u.pendingMfaSecret, body.mfaCode)) { engine.audit(u.id, 'MFA_ENROLL_FAILED', 'user', u.id); throw new EngineError(401, 'INVALID_MFA', 'Code does not match. Check the key and your phone clock.'); }
-        u.mfaSecret = u.pendingMfaSecret; u.pendingMfaSecret = null; u.mfaEnrolled = true;
+        if (!verifyTotp(u.pendingMfaSecret, body.mfaCode)) { lk.push(Date.now()); loginFails.set(email, lk); engine.audit(u.id, 'MFA_ENROLL_FAILED', 'user', u.id); throw new EngineError(401, 'INVALID_MFA', 'Code does not match. Check the key and your phone clock.'); }
+        u.mfaSecret = u.pendingMfaSecret; u.pendingMfaSecret = null; u.mfaEnrolled = true; u.mfaLastStep = totpStep(u.mfaSecret, body.mfaCode);
         engine.audit(u.id, 'MFA_ENROLLED', 'user', u.id);
       } else {
         if (!body.mfaCode) return { mfaRequired: true };
-        if (!verifyTotp(u.mfaSecret, body.mfaCode)) { engine.audit(u.id, 'MFA_FAILED', 'user', u.id); throw new EngineError(401, 'INVALID_MFA', 'Authenticator code is incorrect'); }
+        // Wrong codes count toward the same per-account lockout as wrong passwords (any IP), and a
+        // code that has already been used cannot be replayed (we remember the last accepted time step).
+        const step = totpStep(u.mfaSecret, body.mfaCode);
+        if (step == null) { lk.push(Date.now()); loginFails.set(email, lk); engine.audit(u.id, 'MFA_FAILED', 'user', u.id); throw new EngineError(401, 'INVALID_MFA', 'Authenticator code is incorrect'); }
+        if (u.mfaLastStep != null && step <= u.mfaLastStep) { engine.audit(u.id, 'MFA_REPLAY_BLOCKED', 'user', u.id); throw new EngineError(401, 'INVALID_MFA', 'This code was already used. Wait for the next code in your authenticator app.'); }
+        u.mfaLastStep = step; store.markDirty();
       }
     }
     res.setHeader('Set-Cookie', startSession(res, u, body));
@@ -968,7 +973,9 @@ export function createServer(opts = {}) {
   // ---------- static ----------
   const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8', '.webp': 'image/webp', '.wasm': 'application/wasm', '.data': 'application/octet-stream', '.binarypb': 'application/octet-stream' };
   function serveStatic(req, res, pathname) {
-    let rel = decodeURIComponent(pathname);
+    let rel;
+    try { rel = decodeURIComponent(pathname); } catch { return err(res, 400, 'BAD_PATH'); }
+    if (rel.includes('\0')) return err(res, 400, 'BAD_PATH');
     if (rel.endsWith('/')) rel += 'index.html';
     const file = path.normalize(path.join(PUBLIC, rel));
     if (!file.startsWith(PUBLIC + path.sep)) return err(res, 400, 'BAD_PATH');

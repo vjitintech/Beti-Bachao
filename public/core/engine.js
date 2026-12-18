@@ -15,13 +15,13 @@
 //   • escalation adapter is SIMULATED until a real integration is approved
 //   • append-only, hash-chained audit log
 
-import { haversineKm, isValidLatLng, approxPoint, distanceBand, approxEtaMinutes, impliedSpeedKmh, bearingDeg } from './geo.js?v=mxpq6l2e';
-import { DEFAULT_CONFIG, COUNTRIES, validateConfig } from './config.js?v=mxpq6l2e';
-import { protectMethods, duplicateIn, phoneKey } from './protect.js?v=mxpq6l2e';
-import { toE164, dialInfo } from './dial.js?v=mxpq6l2e';
-import { khojMethods } from './khoj.js?v=mxpq6l2e';
-import { careMethods } from './care.js?v=mxpq6l2e';
-import { communityMethods } from './community.js?v=mxpq6l2e';
+import { haversineKm, isValidLatLng, approxPoint, distanceBand, approxEtaMinutes, impliedSpeedKmh, bearingDeg } from './geo.js?v=mxscz7n9';
+import { DEFAULT_CONFIG, COUNTRIES, validateConfig } from './config.js?v=mxscz7n9';
+import { protectMethods, duplicateIn, phoneKey } from './protect.js?v=mxscz7n9';
+import { toE164, dialInfo } from './dial.js?v=mxscz7n9';
+import { khojMethods } from './khoj.js?v=mxscz7n9';
+import { careMethods } from './care.js?v=mxscz7n9';
+import { communityMethods } from './community.js?v=mxscz7n9';
 
 export const S = Object.freeze({
   CREATED: 'CREATED',
@@ -972,7 +972,8 @@ export class Engine {
       return { ...common, approxArea: loc ? approxPoint(loc.lat, loc.lng, this.cfg.approxGridDeg) : null, precisionNote: 'Exact location is shared only after you accept and are assigned.' };
     }
 
-    // operator / admin
+    // operator / admin only. Any other role (police, future roles) is refused: least privilege.
+    if (!['operator', 'admin'].includes(u.role)) { this.audit(u.id, 'INCIDENT_ACCESS_DENIED', 'incident', inc.id); fail(403, 'FORBIDDEN'); }
     this.auditPreciseAccess(u.id, inc);
     return {
       ...base, role: u.role, status: inc.status, color: this.colorOf(inc), duress: inc.duress, drill: inc.drill ? { huntId: inc.drill.huntId } : null, escalationStatus: inc.escalationStatus, flags: inc.flags, trigger: inc.trigger, silent: inc.silent, battery: inc.battery, note: inc.note,

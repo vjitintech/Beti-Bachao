@@ -44,6 +44,12 @@ export function totp(secret, t = Date.now(), step = 30) {
   const code = ((h.readUInt32BE(o) & 0x7fffffff) % 1e6).toString().padStart(6, '0');
   return code;
 }
+// The time step (30-second window) that a valid code belongs to, or null. Used to refuse replays.
+export function totpStep(secret, code, t = Date.now()) {
+  if (!secret || !/^\d{6}$/.test(String(code || ''))) return null;
+  for (const w of [-1, 0, 1]) if (totp(secret, t + w * 30000) === String(code)) return Math.floor((t + w * 30000) / 30000);
+  return null;
+}
 export function verifyTotp(secret, code, t = Date.now()) {
   if (!secret || !/^\d{6}$/.test(String(code || ''))) return false;
   return [-1, 0, 1].some((w) => totp(secret, t + w * 30000) === String(code));

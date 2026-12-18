@@ -1,6 +1,6 @@
 // Community screens: programs & events (free or paid), Money-Hunt (volunteer + admin),
 // offers & promotions, sponsors, partner submissions, Discord link, admin community tab.
-import { readPhoto, BADGE_QUESTIONS, BUDDY_SKILL_LABELS } from './care-ui.js?v=mxpq6l2e';
+import { readPhoto, BADGE_QUESTIONS, BUDDY_SKILL_LABELS } from './care-ui.js?v=mxscz7n9';
 
 export function initCommunity(c) {
   const { st, esc, toast, modal, showErr, go, render, geo, shell, pretty } = c;
