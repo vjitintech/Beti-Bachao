@@ -85,9 +85,11 @@ const TILE_HOSTS = (() => {
   try { if (process.env.MAP_TILE_URL) hosts.push(new URL(process.env.MAP_TILE_URL.replace(/\{[a-z]\}/g, 'a')).origin.replace('://a.', '://*.')); } catch {}
   return hosts.join(' ');
 })();
+// Google Analytics 4: loaded only after the visitor taps "Allow" (public/js/analytics.js).
+const GA_HOSTS = 'https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com';
 export function securityHeaders(secure) {
   const h = {
-    'Content-Security-Policy': `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: ${TILE_HOSTS}; media-src 'self' blob:; frame-src 'self' https://maps.google.com https://www.google.com; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`,
+    'Content-Security-Policy': `default-src 'self'; script-src 'self' https://www.googletagmanager.com; style-src 'self'; img-src 'self' data: blob: ${TILE_HOSTS} ${GA_HOSTS}; media-src 'self' blob:; frame-src 'self' https://maps.google.com https://www.google.com; connect-src 'self' ${GA_HOSTS}; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`,
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'no-referrer',
     'X-Frame-Options': 'DENY',

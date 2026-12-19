@@ -4,7 +4,7 @@
 // Money-Hunt drill isolation: a drill is an incident with `drill` set. engine.js / protect.js
 // check isDrill() so a drill never texts family, never calls or texts police, never dials 112,
 // and never re-alerts operators. Volunteer views never carry the drill marker, so it looks real.
-import { haversineKm, isValidLatLng } from './geo.js?v=mxsf23sd';
+import { haversineKm, isValidLatLng } from './geo.js?v=mxtumq6e';
 
 export const COMMUNITY = Object.freeze({
   DRILL_MAX_MIN: 30,

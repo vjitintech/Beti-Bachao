@@ -2,12 +2,12 @@
 // places & location-based contacts, Track my travel, nearby help, dashboards,
 // police auto-connect status, operator acknowledgement, evidence, admin impact &
 // police-station import, blink trigger page, spoken guidance for blind users.
-import { sosWords, heardSosWord, lang as curLang } from './i18n.js?v=mxsf23sd';
-import { pickContacts, duplicateIn, phoneKey, stationName } from '../core/protect.js?v=mxsf23sd';
-import { announce, speakStatus, listenOnce, a11y } from './a11y.js?v=mxsf23sd';
-import { blinkGuard } from './blink.js?v=mxsf23sd';
-import { phoneInput, readPhone, guessCountry } from './phone.js?v=mxsf23sd';
-import { DIAL, flag, countryName } from '../core/dial.js?v=mxsf23sd';
+import { sosWords, heardSosWord, lang as curLang } from './i18n.js?v=mxtumq6e';
+import { pickContacts, duplicateIn, phoneKey, stationName } from '../core/protect.js?v=mxtumq6e';
+import { announce, speakStatus, listenOnce, a11y } from './a11y.js?v=mxtumq6e';
+import { blinkGuard } from './blink.js?v=mxtumq6e';
+import { phoneInput, readPhone, guessCountry } from './phone.js?v=mxtumq6e';
+import { DIAL, flag, countryName } from '../core/dial.js?v=mxtumq6e';
 
 export function initProtect(c) {
   const { st, esc, toast, modal, showErr, go, render, geo, contacts, prefs, store, native, platform, telHref, fmtTime, pretty, nativeShare, serverUrl, isNative, recorder } = c;

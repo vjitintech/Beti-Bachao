@@ -1,16 +1,16 @@
-import { createApi, uuid } from './api.js?v=mxsf23sd';
-import { t, setLang, detectLang, LANGS, lang, sosWords, speechLang, ownSosWords, sosVoiceLang } from './i18n.js?v=mxsf23sd';
-import { esc, $, $$, toast, modal, fmtTime, ago, radarSvg, ppiSvg, ppiTable, niceRange, stepRange } from './ui.js?v=mxsf23sd';
-import { liveMapHtml, syncMaps, animateMaps, recentre } from './livemap.js?v=mxsf23sd';
-import { geo, battery, keepAwake, vibrate, siren, ringer, shake, voice, recorder, contacts, mapsLink, smsHref, whatsappHref, nativeShare, safeWalk, prefs, store } from './safety.js?v=mxsf23sd';
-import { TRAINING_MODULES } from '../core/engine.js?v=mxsf23sd';
-import { isNative, platform, native, serverUrl, setServerUrl } from './native.js?v=mxsf23sd';
-import { initProtect } from './protect-ui.js?v=mxsf23sd';
-import { initKhoj } from './khoj-ui.js?v=mxsf23sd';
-import { initCare } from './care-ui.js?v=mxsf23sd';
-import { initCommunity } from './community-ui.js?v=mxsf23sd';
-import { a11y, announce, speakStatus } from './a11y.js?v=mxsf23sd';
-import { phoneInput, readPhone, guessCountry, bindPhoneFields } from './phone.js?v=mxsf23sd';
+import { createApi, uuid } from './api.js?v=mxtumq6e';
+import { t, setLang, detectLang, LANGS, lang, sosWords, speechLang, ownSosWords, sosVoiceLang } from './i18n.js?v=mxtumq6e';
+import { esc, $, $$, toast, modal, fmtTime, ago, radarSvg, ppiSvg, ppiTable, niceRange, stepRange } from './ui.js?v=mxtumq6e';
+import { liveMapHtml, syncMaps, animateMaps, recentre } from './livemap.js?v=mxtumq6e';
+import { geo, battery, keepAwake, vibrate, siren, ringer, shake, voice, recorder, contacts, mapsLink, smsHref, whatsappHref, nativeShare, safeWalk, prefs, store } from './safety.js?v=mxtumq6e';
+import { TRAINING_MODULES } from '../core/engine.js?v=mxtumq6e';
+import { isNative, platform, native, serverUrl, setServerUrl } from './native.js?v=mxtumq6e';
+import { initProtect } from './protect-ui.js?v=mxtumq6e';
+import { initKhoj } from './khoj-ui.js?v=mxtumq6e';
+import { initCare } from './care-ui.js?v=mxtumq6e';
+import { initCommunity } from './community-ui.js?v=mxtumq6e';
+import { a11y, announce, speakStatus } from './a11y.js?v=mxtumq6e';
+import { phoneInput, readPhone, guessCountry, bindPhoneFields } from './phone.js?v=mxtumq6e';
 let P = null; // autonomous-protection screens (protect-ui.js), set up in boot()
 let K = null; // Khoj missing-child screens (khoj-ui.js)
 let CARE = null; // Safe Spots, Safe Wait, Report with a Buddy (care-ui.js)
@@ -816,6 +816,7 @@ async function viewSettings() {
     <section class="card"><h2>🛡️ ${esc(t('privacy'))}</h2>
       <p class="muted">Signed in as ${esc(me.displayName)} (${esc(me.role)}).${window.BB_APP_BUILD ? ` · App ${esc(String(window.BB_APP_BUILD).replace(/\((\w{7})\w*\)/, '($1)'))}` : ''}${isNative ? ` · Server ${esc(serverUrl().replace(/^https?:\/\//, ''))} <a href="#/connect">Change</a>` : ''}</p>
       ${['user', 'volunteer'].includes(me.role) ? `<details data-keep="fix-details"><summary>Correct my details</summary><form data-form="profile" class="form"><label>Name<input name="displayName" required maxlength="60" autocomplete="name" value="${esc(me.displayName)}"></label><label>Mobile number<input name="phone" type="tel" required autocomplete="tel" value="${esc(me.phone || '')}"></label><label>Current password<input name="currentPassword" type="password" required autocomplete="current-password"></label><button class="btn btn-secondary">Save my details</button><p class="small muted">To change your email, write to betibachao24x7@gmail.com.</p></form></details>` : ''}
+      ${window.BBAnalytics?.enabled ? `<p class="small">Usage analytics (Google Analytics, no personal details): <b>${window.BBAnalytics.choice() === 'yes' ? 'On' : 'Off'}</b> <button class="btn btn-ghost" data-act="analytics">${window.BBAnalytics.choice() === 'yes' ? 'Turn off' : 'Turn on'}</button></p>` : ''}
       <div class="row">${['user', 'volunteer'].includes(me.role) ? '<button class="btn btn-ghost" data-act="export">Download my data</button><button class="btn btn-ghost danger-text" data-act="delete-account">Delete my account</button>' : ''}<button class="btn btn-ghost" data-act="report-abuse">Report a concern</button></div>
     </section>
   `);
@@ -1201,6 +1202,8 @@ async function renderScreen() {
     default: html = shell('<p>Page not found.</p>');
   }
   } catch (e) { html = failView(e); }
+  // Analytics choice is asked only on the sign-in pages, never over SOS or safety screens.
+  if (!st.me && [undefined, 'login', 'register'].includes(parts[0])) window.BBAnalytics?.banner(); else window.BBAnalytics?.hideBanner();
   if (html && !html.includes('offline-card')) backOnline();
   // Background refresh: only touch the screen when something actually changed.
   // A background refresh may only patch the same screen with the same header; a new screen,
@@ -1323,6 +1326,7 @@ const actions = {
     const done = st.api.logout().catch(() => {});
     go('#/'); await done;
   },
+  analytics() { window.BBAnalytics?.set(window.BBAnalytics.choice() !== 'yes'); render(); },
   async forgot() {
     const a = await modal({ title: 'Reset your password', body: `<label>Email<input name="email" type="email" required></label><p class="small muted">${st.cfg?.features?.smsReset ? 'We will send a 6-digit code to your registered mobile number.' : 'Ask the Beti Bachao admin to reset it for you.'}</p>`, actions: st.cfg?.features?.smsReset ? [{ id: 'go', label: 'Send code', kind: 'primary' }, { id: 'no', label: t('cancel') }] : [{ id: 'no', label: 'OK', kind: 'primary' }] });
     if (a.id !== 'go') return;
@@ -1598,14 +1602,14 @@ const forms = {
         f.mfaCode.focus(); return;
       }
       if (r.mfaRequired) { $('.mfa').classList.remove('hidden'); f.mfaCode.focus(); toast('Enter your authenticator code', 'info'); return; }
-      st.me = r.user; st.api.connect(); afterLogin();
+      st.me = r.user; window.BBAnalytics?.event('login', { method: 'email' }); st.api.connect(); afterLogin();
     } catch (e) { showErr(e); }
   },
   async register(f) {
     if (!f.consent.checked) return toast('Please read and accept the location-sharing notice', 'warn');
     const ph = readPhone(f, 'phone');
     if (ph.problem) { f.phone.focus(); return toast(ph.problem, 'error'); }
-    try { const r = await st.api.register({ displayName: f.displayName.value, email: f.email.value, password: f.password.value, role: f.role.value, countryCode: f.countryCode.value, phone: ph.e164, consent: true }); st.me = r.user; st.api.connect(); afterLogin(); } catch (e) { showErr(e); }
+    try { const r = await st.api.register({ displayName: f.displayName.value, email: f.email.value, password: f.password.value, role: f.role.value, countryCode: f.countryCode.value, phone: ph.e164, consent: true }); st.me = r.user; window.BBAnalytics?.event('sign_up', { method: 'email', role: f.role.value }); st.api.connect(); afterLogin(); } catch (e) { showErr(e); }
   },
   async profile(f) { try { await st.api.req('PATCH', '/me', { displayName: f.displayName.value, phone: f.phone.value, currentPassword: f.currentPassword.value }); st.me = (await st.api.me()).user; toast('Your details are saved', 'ok'); render(); } catch (e) { showErr(e); } },
   async pins(f) { try { await st.api.setPins({ cancelPin: f.cancelPin.value, duressPin: f.duressPin.value || null }); st.me = (await st.api.me()).user; toast('PINs saved', 'ok'); render(); } catch (e) { showErr(e); } },

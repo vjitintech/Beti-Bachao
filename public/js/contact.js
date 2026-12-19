@@ -16,6 +16,7 @@
     err.hidden = true;
     const subject = `${TOPICS[v('topic')] || 'Enquiry'} from ${v('name')}`;
     const body = `${v('message')}\n\n—\nName: ${v('name')}\nEmail: ${v('email')}${v('phone') ? `\nPhone: ${v('phone')}` : ''}\nSent from betibachao24x7.com/contact`;
+    window.BBAnalytics?.event('contact_submit', { topic: v('topic') });
     location.href = `mailto:${TO}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
   });
 })();

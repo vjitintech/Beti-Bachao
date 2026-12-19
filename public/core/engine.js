@@ -15,13 +15,13 @@
 //   • escalation adapter is SIMULATED until a real integration is approved
 //   • append-only, hash-chained audit log
 
-import { haversineKm, isValidLatLng, approxPoint, distanceBand, approxEtaMinutes, impliedSpeedKmh, bearingDeg } from './geo.js?v=mxsf23sd';
-import { DEFAULT_CONFIG, COUNTRIES, validateConfig } from './config.js?v=mxsf23sd';
-import { protectMethods, duplicateIn, phoneKey } from './protect.js?v=mxsf23sd';
-import { toE164, dialInfo } from './dial.js?v=mxsf23sd';
-import { khojMethods } from './khoj.js?v=mxsf23sd';
-import { careMethods } from './care.js?v=mxsf23sd';
-import { communityMethods } from './community.js?v=mxsf23sd';
+import { haversineKm, isValidLatLng, approxPoint, distanceBand, approxEtaMinutes, impliedSpeedKmh, bearingDeg } from './geo.js?v=mxtumq6e';
+import { DEFAULT_CONFIG, COUNTRIES, validateConfig } from './config.js?v=mxtumq6e';
+import { protectMethods, duplicateIn, phoneKey } from './protect.js?v=mxtumq6e';
+import { toE164, dialInfo } from './dial.js?v=mxtumq6e';
+import { khojMethods } from './khoj.js?v=mxtumq6e';
+import { careMethods } from './care.js?v=mxtumq6e';
+import { communityMethods } from './community.js?v=mxtumq6e';
 
 export const S = Object.freeze({
   CREATED: 'CREATED',

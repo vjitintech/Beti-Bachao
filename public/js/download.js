@@ -8,3 +8,4 @@ fetch('/api/v1/app/latest').then((r) => r.json()).then(({ android: a }) => {
   v.append(chip, when ? ' updated ' + when : ''); v.hidden = false;
   if (a.sizeMb && b) b.textContent = 'Download the app (' + Math.round(a.sizeMb) + ' MB)';
 }).catch(() => {});
+document.getElementById('apk-btn')?.addEventListener('click', () => window.BBAnalytics?.event('app_download_click', { kind: 'android_apk' }));
