@@ -59,8 +59,8 @@ test('Safe Wait: women volunteers first, companion, timer → SOS; real SOS unto
     // Asha (female) and Ravi (male) trained for Safe Wait, both within 3 km.
     await W.admin.call('PATCH', `/admin/volunteers/${W.ids.asha}/skills`, { skills: ['SAFE_WAIT'], gender: 'female' });
     await W.admin.call('PATCH', `/admin/volunteers/${W.ids.ravi}/skills`, { skills: ['SAFE_WAIT'], gender: 'male' });
-    await W.asha.call('PATCH', '/volunteer/availability', { available: true, location: near(0.01) });
-    await W.ravi.call('PATCH', '/volunteer/availability', { available: true, location: near(0.012) });
+    await W.asha.call('PATCH', '/volunteer/availability', { available: true, fitForDuty: true, location: near(0.01) });
+    await W.ravi.call('PATCH', '/volunteer/availability', { available: true, fitForDuty: true, location: near(0.012) });
     const r = await W.user.call('POST', '/care/wait', { location: near(), minutes: 15, mode: 'IN_PERSON', womenOnly: false, waitingFor: 'Cab' });
     assert.equal(r.status, 200, JSON.stringify(r.body));
     const w = r.body.wait;
@@ -158,13 +158,13 @@ test('Money-Hunt drill: looks real to volunteers, never reaches police/112/famil
       assert.equal(acc.status, 200, JSON.stringify(acc.body));
     }
     assert.equal((await W.admin.call('POST', `/admin/moneyhunts/${hunt.id}/arrival`, { volunteerId: W.ids.asha })).body.error.code, 'NOT_HERE');
-    await W.asha.call('PATCH', '/volunteer/availability', { available: true, location: near(0.0002) });
+    await W.asha.call('PATCH', '/volunteer/availability', { available: true, fitForDuty: true, location: near(0.0002) });
     const c1 = await W.admin.call('POST', `/admin/moneyhunts/${hunt.id}/arrival`, { volunteerId: W.ids.asha });
     assert.equal(c1.status, 200, JSON.stringify(c1.body));
     assert.ok(db().notifications.some((n) => n.kind === 'DRILL_REVEAL' && n.recipientId === W.ids.asha));
     db().demo.clockOffsetMs = 60e3;
     if (db().assignments.some((a) => a.incidentId === inc.id && a.volunteerId === W.ids.ravi)) {
-      await W.ravi.call('PATCH', '/volunteer/availability', { available: true, location: near(-0.0002) });
+      await W.ravi.call('PATCH', '/volunteer/availability', { available: true, fitForDuty: true, location: near(-0.0002) });
       await W.admin.call('POST', `/admin/moneyhunts/${hunt.id}/arrival`, { volunteerId: W.ids.ravi });
     }
     const end = await W.admin.call('POST', `/admin/moneyhunts/${hunt.id}/end`, {});

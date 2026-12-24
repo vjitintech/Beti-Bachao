@@ -15,13 +15,13 @@
 //   • escalation adapter is SIMULATED until a real integration is approved
 //   • append-only, hash-chained audit log
 
-import { haversineKm, isValidLatLng, approxPoint, distanceBand, approxEtaMinutes, impliedSpeedKmh, bearingDeg } from './geo.js?v=mxtumq6e';
-import { DEFAULT_CONFIG, COUNTRIES, validateConfig } from './config.js?v=mxtumq6e';
-import { protectMethods, duplicateIn, phoneKey } from './protect.js?v=mxtumq6e';
-import { toE164, dialInfo } from './dial.js?v=mxtumq6e';
-import { khojMethods } from './khoj.js?v=mxtumq6e';
-import { careMethods } from './care.js?v=mxtumq6e';
-import { communityMethods } from './community.js?v=mxtumq6e';
+import { haversineKm, isValidLatLng, approxPoint, distanceBand, approxEtaMinutes, impliedSpeedKmh, bearingDeg } from './geo.js?v=my1sqhi4';
+import { DEFAULT_CONFIG, COUNTRIES, validateConfig } from './config.js?v=my1sqhi4';
+import { protectMethods, duplicateIn, phoneKey } from './protect.js?v=my1sqhi4';
+import { toE164, dialInfo } from './dial.js?v=my1sqhi4';
+import { khojMethods } from './khoj.js?v=my1sqhi4';
+import { careMethods } from './care.js?v=my1sqhi4';
+import { communityMethods } from './community.js?v=my1sqhi4';
 
 export const S = Object.freeze({
   CREATED: 'CREATED',
@@ -93,7 +93,17 @@ export const TRAINING_MODULES = [
   { id: 'emergency-calling', title: 'When and how to call emergency services' },
   { id: 'privacy', title: 'Privacy: never share location, screenshots or identity' },
   { id: 'safe-handover', title: 'Safe public locations, handover and closure' },
+  // Added Dec 2026. Volunteers already verified before `since` get NEW_TRAINING_GRACE_DAYS to complete them.
+  { id: 'fit-for-duty', title: 'Fit for duty: no alcohol, drugs or drowsy medicines', since: '2026-12-24' },
+  { id: 'duty-status', title: 'Going on and off duty', since: '2026-12-24' },
+  { id: 'trauma-support', title: 'Supporting her after a frightening event', since: '2026-12-24' },
+  { id: 'first-aid', title: 'Basic first aid and calling an ambulance', since: '2026-12-24' },
+  { id: 'child-safety', title: 'Missing children (Khoj): sightings without risk', since: '2026-12-24' },
 ];
+export const NEW_TRAINING_GRACE_DAYS = 14;
+// Going on duty needs a fresh fit-for-duty declaration (sober, alert, able to travel safely).
+// It lasts this long; then the volunteer is taken off duty and asked again.
+export const FIT_FOR_DUTY_HOURS = 8;
 
 export class EngineError extends Error {
   constructor(status, code, message) {
@@ -289,18 +299,52 @@ export class Engine {
     if (v.suspendedReason) reasons.push('suspended');
     if (v.verificationStatus !== 'VERIFIED') reasons.push('not verified');
     else if (v.verificationExpiresAt && Date.parse(v.verificationExpiresAt) < now) reasons.push('verification expired');
-    if (TRAINING_MODULES.some((m) => !v.trainingCompleted.includes(m.id))) reasons.push('training incomplete');
+    if (this.trainingMissing(v, now).length) reasons.push('training incomplete');
     if (!v.available) reasons.push('unavailable');
+    else if (!this.fitValid(v, now)) reasons.push('fit-for-duty check due');
     if (!v.lastLocation || !v.lastLocationAt || now - Date.parse(v.lastLocationAt) > this.cfg.volunteerLocationMaxAgeMin * 60000) reasons.push('location stale');
     if (this.db.assignments.some((a) => a.volunteerId === v.userId && ACTIVE_ASG.has(a.status))) reasons.push('busy on another incident');
     return { eligible: reasons.length === 0, reasons };
+  }
+
+  // Training still to do. New modules don't block volunteers verified before they were added, for a grace period;
+  // after a RETRAIN every module is required again.
+  trainingMissing(v, now = this.now()) {
+    const verifiedAt = v.verificationExpiresAt ? Date.parse(v.verificationExpiresAt) - 365 * 864e5 : null;
+    return TRAINING_MODULES.filter((m) => {
+      if (v.trainingCompleted.includes(m.id)) return false;
+      if (!m.since || v.retrainAt || v.verificationStatus !== 'VERIFIED' || verifiedAt == null) return true;
+      const since = Date.parse(m.since);
+      return !(verifiedAt < since && now < since + NEW_TRAINING_GRACE_DAYS * 864e5);
+    }).map((m) => m.id);
+  }
+
+  trainingDueAt(v, now = this.now()) {
+    const pending = TRAINING_MODULES.filter((m) => m.since && !v.trainingCompleted.includes(m.id) && !this.trainingMissing(v, now).includes(m.id));
+    return pending.length ? this.iso(Math.min(...pending.map((m) => Date.parse(m.since) + NEW_TRAINING_GRACE_DAYS * 864e5))) : null;
+  }
+
+  fitValid(v, now = this.now()) {
+    return !!v.fitDeclaredAt && now - Date.parse(v.fitDeclaredAt) < FIT_FOR_DUTY_HOURS * 3600e3;
+  }
+
+  // Off duty once the fit-for-duty declaration is older than FIT_FOR_DUTY_HOURS (never in the middle of an SOS).
+  dutyTick(now = this.now()) {
+    for (const v of this.db.volunteers) {
+      if (!v.available || this.fitValid(v, now)) continue;
+      if (this.db.assignments.some((a) => a.volunteerId === v.userId && ACTIVE_ASG.has(a.status))) continue;
+      v.available = false;
+      this.audit('system', 'DUTY_AUTO_OFF', 'volunteer', v.userId, 'fit-for-duty declaration expired');
+      this.notify(null, v.userId, 'DUTY_RECHECK', { hours: FIT_FOR_DUTY_HOURS });
+    }
   }
 
   volunteerProfile(actor) {
     this.requireRole(actor, 'volunteer');
     const v = this.vol(actor.id);
     const rec = [...this.db.verifications].reverse().find((r) => r.volunteerId === actor.id);
-    return { ...v, eligibility: this.volunteerEligibility(v), trainingModules: TRAINING_MODULES, approved: v.verificationStatus === 'VERIFIED' && !v.suspendedReason,
+    return { ...v, eligibility: this.volunteerEligibility(v), trainingModules: TRAINING_MODULES, trainingMissing: this.trainingMissing(v), trainingDueAt: this.trainingDueAt(v),
+      fitUntil: v.available && this.fitValid(v) ? this.iso(Date.parse(v.fitDeclaredAt) + FIT_FOR_DUTY_HOURS * 3600e3) : null, fitForDutyHours: FIT_FOR_DUTY_HOURS, approved: v.verificationStatus === 'VERIFIED' && !v.suspendedReason,
       verification: rec ? { status: rec.status, submittedAt: rec.submittedAt, call: rec.call || null, rejectReason: rec.rejectReason || null } : null };
   }
 
@@ -326,10 +370,15 @@ export class Engine {
     return v;
   }
 
-  setAvailability(actor, { available, location }) {
+  setAvailability(actor, { available, location, fitForDuty } = {}) {
     this.requireRole(actor, 'volunteer');
     const v = this.vol(actor.id);
-    if (available === true) this.requireApprovedVolunteer(actor);
+    if (available === true) {
+      this.requireApprovedVolunteer(actor);
+      if (fitForDuty !== true) fail(400, 'FIT_DECLARATION_REQUIRED', 'Confirm you have had no alcohol, drugs or drowsy medicine and are alert and fit to respond');
+      v.fitDeclaredAt = this.iso();
+      this.audit(actor.id, 'FIT_FOR_DUTY_DECLARED', 'volunteer', actor.id);
+    }
     if (typeof available === 'boolean') v.available = available;
     if (location) {
       if (!isValidLatLng(location.lat, location.lng)) fail(400, 'INVALID_LOCATION');
@@ -346,6 +395,10 @@ export class Engine {
     if (!TRAINING_MODULES.some((m) => m.id === moduleId)) fail(400, 'UNKNOWN_MODULE');
     if (!v.trainingCompleted.includes(moduleId)) v.trainingCompleted.push(moduleId);
     this.audit(actor.id, 'TRAINING_COMPLETED', 'volunteer', actor.id, moduleId);
+    if (v.retrainAt && TRAINING_MODULES.every((m) => v.trainingCompleted.includes(m.id))) {
+      this.audit(actor.id, 'RETRAINING_COMPLETED', 'volunteer', actor.id);
+      v.retrainAt = null; v.retrainReason = null;
+    }
     return this.volunteerProfile(actor);
   }
 
@@ -355,6 +408,7 @@ export class Engine {
     this.requireRole(actor, 'volunteer');
     const v = this.vol(actor.id);
     if (v.verificationStatus === 'VERIFIED') fail(409, 'ALREADY_VERIFIED');
+    if (v.verificationStatus === 'RETRAIN' && TRAINING_MODULES.some((m) => !v.trainingCompleted.includes(m.id))) fail(409, 'TRAINING_INCOMPLETE', 'Complete all training modules again before requesting a new verification call');
     const phone = String(contactPhone || '').replace(/[^\d+]/g, '');
     if (phone.replace(/\D/g, '').length < 8 || phone.length > 16) fail(400, 'INVALID_PHONE', 'A valid phone number is required');
     const u = this.user(actor.id); if (!u.phone) u.phone = phone;
@@ -839,6 +893,7 @@ export class Engine {
     changed.push(...this.careTick(now));
     changed.push(...this.communityTick(now));
     this.retentionTick(now);
+    this.dutyTick(now);
     return changed;
   }
 
@@ -1096,14 +1151,15 @@ export class Engine {
 
   listVolunteers(actor) {
     this.requireRole(actor, 'admin'); // phones, emails and ID checks: admin only (least privilege)
-    return this.db.volunteers.filter((v) => this.user(v.userId)?.status !== 'DELETED').map((v) => ({ userId: v.userId, displayName: this.user(v.userId)?.displayName, email: this.user(v.userId)?.email, request: (({ contactPhone, area, submittedAt, status, call, checklist } = {}) => ({ contactPhone, area, submittedAt, status, call, aadhaarMasked: checklist?.aadhaarMasked || null }))([...this.db.verifications].reverse().find((r) => r.volunteerId === v.userId) || {}), stats: this.volunteerStats(v.userId), accountStatus: this.user(v.userId)?.status, verificationStatus: v.verificationStatus, trainingDone: v.trainingCompleted.length, trainingTotal: TRAINING_MODULES.length, available: v.available, noShowCount: v.noShowCount, suspendedReason: v.suspendedReason, eligibility: this.volunteerEligibility(v), badgeApplication: v.badgeApplication ? { status: v.badgeApplication.status } : null }));
+    return this.db.volunteers.filter((v) => this.user(v.userId)?.status !== 'DELETED').map((v) => ({ userId: v.userId, displayName: this.user(v.userId)?.displayName, email: this.user(v.userId)?.email, request: (({ contactPhone, area, submittedAt, status, call, checklist } = {}) => ({ contactPhone, area, submittedAt, status, call, aadhaarMasked: checklist?.aadhaarMasked || null }))([...this.db.verifications].reverse().find((r) => r.volunteerId === v.userId) || {}), stats: this.volunteerStats(v.userId), accountStatus: this.user(v.userId)?.status, verificationStatus: v.verificationStatus, trainingDone: v.trainingCompleted.length, trainingTotal: TRAINING_MODULES.length, available: v.available, noShowCount: v.noShowCount, suspendedReason: v.suspendedReason, retrainReason: v.retrainReason || null, eligibility: this.volunteerEligibility(v), badgeApplication: v.badgeApplication ? { status: v.badgeApplication.status } : null }));
   }
 
   reviewVolunteer(actor, volunteerId, { decision, reason, checklist = null }) {
-    const a = this.requireRole(actor, 'admin');
+    // RETRAIN can come from an admin after the verification call, or from an operator who saw a problem on an SOS.
+    const a = decision === 'RETRAIN' ? this.requireRole(actor, 'admin', 'operator') : this.requireRole(actor, 'admin');
     const v = this.vol(volunteerId);
     if (!v) fail(404, 'NOT_FOUND');
-    if (!['APPROVE', 'REJECT', 'SUSPEND', 'REINSTATE'].includes(decision)) fail(400, 'INVALID_DECISION');
+    if (!['APPROVE', 'REJECT', 'SUSPEND', 'REINSTATE', 'RETRAIN'].includes(decision)) fail(400, 'INVALID_DECISION');
     if (decision !== 'APPROVE' && (!reason || reason.trim().length < 5)) fail(400, 'REASON_REQUIRED');
     const rec = [...this.db.verifications].reverse().find((r) => r.volunteerId === volunteerId);
     if (decision === 'APPROVE') {
@@ -1115,15 +1171,22 @@ export class Engine {
       if (rec) { rec.status = 'VERIFIED'; rec.reviewedAt = this.iso(); rec.expiresAt = v.verificationExpiresAt; }
     } else if (decision === 'REJECT') {
       v.verificationStatus = 'REJECTED'; v.available = false; if (rec) { rec.status = 'REJECTED'; rec.reviewedAt = this.iso(); rec.rejectReason = reason; }
-    } else if (decision === 'SUSPEND') {
-      v.suspendedReason = reason; v.available = false;
+    } else if (decision === 'SUSPEND' || decision === 'RETRAIN') {
+      if (decision === 'SUSPEND') v.suspendedReason = reason;
+      else {
+        // All training again. Before approval (after the call) they must also request a new verification call;
+        // an already verified volunteer keeps their identity check and is back on alerts once training is done.
+        v.trainingCompleted = []; v.retrainAt = this.iso(); v.retrainReason = String(reason).trim().slice(0, 300);
+        if (v.verificationStatus !== 'VERIFIED') { v.verificationStatus = 'RETRAIN'; if (rec && rec.status === 'PENDING') { rec.status = 'RETRAIN'; rec.reviewedAt = this.iso(); rec.rejectReason = v.retrainReason; } }
+      }
+      v.available = false;
       for (const asg of this.db.assignments.filter((x) => x.volunteerId === volunteerId && ACTIVE_ASG.has(x.status))) {
-        asg.status = 'CANCELLED'; asg.cancellationReason = 'volunteer suspended'; asg.cancelledAt = this.iso();
-        this.onResponderLost(this.incident(asg.incidentId), a.id, 'Responder suspended');
+        asg.status = 'CANCELLED'; asg.cancellationReason = decision === 'SUSPEND' ? 'volunteer suspended' : 'volunteer sent for retraining'; asg.cancelledAt = this.iso();
+        this.onResponderLost(this.incident(asg.incidentId), a.id, decision === 'SUSPEND' ? 'Responder suspended' : 'Responder sent for retraining');
       }
     } else v.suspendedReason = null;
     this.audit(a.id, 'VOLUNTEER_REVIEW', 'volunteer', volunteerId, reason || null, { decision });
-    this.notify(null, volunteerId, 'VERIFICATION_RESULT', { decision });
+    this.notify(null, volunteerId, 'VERIFICATION_RESULT', { decision, reason: decision === 'RETRAIN' ? v.retrainReason : undefined });
     return { ok: true, verificationStatus: v.verificationStatus, suspended: !!v.suspendedReason };
   }
 
@@ -1209,7 +1272,7 @@ export class Engine {
 
   reportAbuse(actor, { incidentId = null, category, details }) {
     if (!actor) fail(401, 'UNAUTHENTICATED');
-    if (!['VOLUNTEER_MISCONDUCT', 'STALKING', 'FALSE_ALERT', 'PRIVACY_BREACH', 'OTHER'].includes(category)) fail(400, 'INVALID_CATEGORY');
+    if (!['VOLUNTEER_MISCONDUCT', 'UNDER_INFLUENCE', 'STALKING', 'FALSE_ALERT', 'PRIVACY_BREACH', 'OTHER'].includes(category)) fail(400, 'INVALID_CATEGORY');
     const r = { id: this.deps.uuid(), reporterId: actor.id, incidentId, category, details: String(details || '').slice(0, 1000), status: 'OPEN', reviewedBy: null, createdAt: this.iso() };
     this.db.abuseReports.push(r);
     this.audit(actor.id, 'ABUSE_REPORTED', 'abuse_report', r.id, category);

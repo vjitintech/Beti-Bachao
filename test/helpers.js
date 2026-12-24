@@ -9,7 +9,8 @@ import { totp, newTotpSecret } from '../server/security.js';
 export const ADMIN = { email: 'admin@test.betibachao.app', password: 'correct-horse-battery-1', mfaSecret: newTotpSecret() };
 export const HER = { lat: 15.8281, lng: 78.0373 };
 export const PASSWORD = 'test-password-123';
-export const TRAINING = ['code-of-conduct', 'de-escalation', 'emergency-calling', 'privacy', 'safe-handover'];
+import { TRAINING_MODULES } from '../public/core/engine.js';
+export const TRAINING = TRAINING_MODULES.map((m) => m.id);
 
 export async function boot(dataFile = null, extraEnv = {}) {
   const dir = dataFile ? null : fs.mkdtempSync(path.join(os.tmpdir(), 'bb-'));
@@ -49,12 +50,12 @@ export async function onboardVolunteer(base, admin, name, email, km, brg = 45) {
   for (const m of TRAINING) await v.call('POST', '/volunteer/training', { moduleId: m });
   await v.call('POST', '/volunteer/verification', { contactPhone: '+91 90000 00000', area: 'Kurnool' });
   const me = (await v.call('GET', '/me')).body.user;
-  const before = await v.call('PATCH', '/volunteer/availability', { available: true, location: offset(km, brg) });
+  const before = await v.call('PATCH', '/volunteer/availability', { available: true, fitForDuty: true, location: offset(km, brg) });
   if (before.status !== 403) throw new Error('unapproved volunteer must not go on duty');
   await admin.call('POST', `/admin/volunteers/${me.id}/schedule-call`, { scheduledAt: new Date(Date.now() + 3600e3).toISOString() });
   const r = await admin.call('POST', `/admin/volunteers/${me.id}/review`, { decision: 'APPROVE', checklist: { aadhaarFrontSeen: true, aadhaarBackSeen: true, faceMatches: true, last4: '1234' } });
   if (r.status !== 200) throw new Error('approve failed ' + JSON.stringify(r.body));
-  await v.call('PATCH', '/volunteer/availability', { available: true, location: offset(km, brg) });
+  await v.call('PATCH', '/volunteer/availability', { available: true, fitForDuty: true, location: offset(km, brg) });
   return v;
 }
 

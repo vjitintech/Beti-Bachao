@@ -75,7 +75,7 @@ test('unapproved volunteer has no responder access until admin approves after th
   const k = client(S.base);
   await k.register('Kavya', 'kavya@test.betibachao.app', 'volunteer');
   assert.equal((await k.call('GET', '/volunteer/alerts')).status, 403);
-  assert.equal((await k.call('PATCH', '/volunteer/availability', { available: true, location: { ...HER, accuracyM: 10 } })).status, 403);
+  assert.equal((await k.call('PATCH', '/volunteer/availability', { available: true, fitForDuty: true, location: { ...HER, accuracyM: 10 } })).status, 403);
   await k.call('POST', '/volunteer/verification', { contactPhone: '+91 98450 00000', area: 'Kurnool' });
   const id = (await k.call('GET', '/me')).body.user.id;
   const call = await W.admin.call('POST', `/admin/volunteers/${id}/schedule-call`, { scheduledAt: new Date(Date.now() + 7200e3).toISOString() });

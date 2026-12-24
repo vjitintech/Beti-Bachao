@@ -1,16 +1,16 @@
-import { createApi, uuid } from './api.js?v=mxtumq6e';
-import { t, setLang, detectLang, LANGS, lang, sosWords, speechLang, ownSosWords, sosVoiceLang } from './i18n.js?v=mxtumq6e';
-import { esc, $, $$, toast, modal, fmtTime, ago, radarSvg, ppiSvg, ppiTable, niceRange, stepRange } from './ui.js?v=mxtumq6e';
-import { liveMapHtml, syncMaps, animateMaps, recentre } from './livemap.js?v=mxtumq6e';
-import { geo, battery, keepAwake, vibrate, siren, ringer, shake, voice, recorder, contacts, mapsLink, smsHref, whatsappHref, nativeShare, safeWalk, prefs, store } from './safety.js?v=mxtumq6e';
-import { TRAINING_MODULES } from '../core/engine.js?v=mxtumq6e';
-import { isNative, platform, native, serverUrl, setServerUrl } from './native.js?v=mxtumq6e';
-import { initProtect } from './protect-ui.js?v=mxtumq6e';
-import { initKhoj } from './khoj-ui.js?v=mxtumq6e';
-import { initCare } from './care-ui.js?v=mxtumq6e';
-import { initCommunity } from './community-ui.js?v=mxtumq6e';
-import { a11y, announce, speakStatus } from './a11y.js?v=mxtumq6e';
-import { phoneInput, readPhone, guessCountry, bindPhoneFields } from './phone.js?v=mxtumq6e';
+import { createApi, uuid } from './api.js?v=my1sqhi4';
+import { t, setLang, detectLang, LANGS, lang, sosWords, speechLang, ownSosWords, sosVoiceLang } from './i18n.js?v=my1sqhi4';
+import { esc, $, $$, toast, modal, fmtTime, ago, radarSvg, ppiSvg, ppiTable, niceRange, stepRange } from './ui.js?v=my1sqhi4';
+import { liveMapHtml, syncMaps, animateMaps, recentre } from './livemap.js?v=my1sqhi4';
+import { geo, battery, keepAwake, vibrate, siren, ringer, shake, voice, recorder, contacts, mapsLink, smsHref, whatsappHref, nativeShare, safeWalk, prefs, store } from './safety.js?v=my1sqhi4';
+import { TRAINING_MODULES } from '../core/engine.js?v=my1sqhi4';
+import { isNative, platform, native, serverUrl, setServerUrl } from './native.js?v=my1sqhi4';
+import { initProtect } from './protect-ui.js?v=my1sqhi4';
+import { initKhoj } from './khoj-ui.js?v=my1sqhi4';
+import { initCare } from './care-ui.js?v=my1sqhi4';
+import { initCommunity } from './community-ui.js?v=my1sqhi4';
+import { a11y, announce, speakStatus } from './a11y.js?v=my1sqhi4';
+import { phoneInput, readPhone, guessCountry, bindPhoneFields } from './phone.js?v=my1sqhi4';
 let P = null; // autonomous-protection screens (protect-ui.js), set up in boot()
 let K = null; // Khoj missing-child screens (khoj-ui.js)
 let CARE = null; // Safe Spots, Safe Wait, Report with a Buddy (care-ui.js)
@@ -837,13 +837,15 @@ const CONDUCT = [
 ];
 
 function viewVolunteerOnboarding(prof) {
-  const ver = prof.verification;
+  // After "Retrain", the old request and call no longer count: training again, then a new request and call.
+  const ver = prof.verificationStatus === 'RETRAIN' ? null : prof.verification;
   const trained = prof.trainingCompleted.length >= prof.trainingModules.length;
   const step = (n, done, title, body) => `<li class="onb-step ${done ? 'done' : ''}"><span class="onb-n">${done ? '✓' : n}</span><div><strong>${esc(title)}</strong>${body}</div></li>`;
   const call = ver?.call;
   return shell(`
     <h1>Become a verified volunteer</h1>
     ${infoTip('More info', `You can respond to SOS alerts only after the admin approves you. Until then, alerts and duty are locked.`)}
+    ${prof.verificationStatus === 'RETRAIN' ? `<div class="alert alert-warn">🎓 <b>Please complete the training again.</b> ${prof.retrainReason ? esc(prof.retrainReason) + ' ' : ''}When every module is done, request verification again and the admin will book a new call.</div>` : ''}
     ${prof.verificationStatus === 'REJECTED' ? `<div class="alert alert-danger">Your verification was not approved${ver?.rejectReason ? `: ${esc(ver.rejectReason)}` : ''}. Contact the Beti Bachao team.</div>` : ''}
     <ol class="onb">
       ${step(1, trained, `Training (${prof.trainingCompleted.length}/${prof.trainingModules.length})`, trained ? '' : `<ul class="training">${prof.trainingModules.map((m) => `<li>${prof.trainingCompleted.includes(m.id) ? '✅' : `<button class="btn btn-ghost btn-sm" data-act="vol-train" data-id="${esc(m.id)}">Start</button>`} ${esc(m.title)}</li>`).join('')}</ul>`)}
@@ -860,6 +862,7 @@ function viewVolunteerOnboarding(prof) {
 async function viewVolunteer() {
   let prof, alerts = [];
   try { prof = await st.api.volunteerProfile(); } catch (e) { return failView(e); }
+  st.volProf = prof;
   if (!prof.approved) { if (native.available()) native.stopSafety(); return viewVolunteerOnboarding(prof); }
   try { alerts = (await st.api.volunteerAlerts()).items; } catch (e) { return failView(e); }
   const el = prof.eligibility;
@@ -885,18 +888,21 @@ async function viewVolunteer() {
       <ul class="checklist">
         ${check(prof.verificationStatus === 'VERIFIED' && !reasons.includes('verification expired'), `Identity verified (${pretty(prof.verificationStatus)})`)}
         ${check(!reasons.includes('training incomplete'), `Training ${prof.trainingCompleted.length}/${prof.trainingModules.length}`)}
-        ${check(prof.available, 'Available')}
+        ${check(prof.available, 'On duty')}
+        ${prof.available ? check(!reasons.includes('fit-for-duty check due'), prof.fitUntil ? `Fit for duty (confirmed until ${new Date(prof.fitUntil).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })})` : 'Fit-for-duty check due: go off duty and on again') : ''}
         ${check(!reasons.includes('location stale'), 'Location shared recently')}
         ${check(!reasons.includes('busy on another incident'), 'Not on another incident')}
         ${reasons.includes('suspended') ? '<li class="no">⛔ Account suspended — contact the trust team</li>' : ''}
       </ul>
+      ${prof.retrainAt ? `<p class="alert alert-warn">🎓 <b>Retraining needed.</b> ${prof.retrainReason ? esc(prof.retrainReason) + ' ' : ''}Complete every training module again${prof.verificationStatus === 'RETRAIN' ? ', then request a new verification call' : ' to start receiving alerts again'}.</p>` : ''}
+      ${prof.trainingDueAt ? `<p class="alert alert-info">📚 New training modules are available. Complete them by <b>${esc(new Date(prof.trainingDueAt).toLocaleDateString())}</b> to keep receiving alerts.</p>` : ''}
       <div class="row">
         <button class="btn ${prof.available ? 'btn-ghost' : 'btn-primary'}" data-act="vol-avail" data-on="${prof.available ? '0' : '1'}">${prof.available ? 'Go off duty' : 'Go on duty'}</button>
         <button class="btn btn-secondary" data-act="vol-locate">📍 Update my location</button>
       </div>
     </section>
     ${prof.verificationStatus !== 'VERIFIED' ? `<section class="card"><h2>Identity verification</h2>
-      ${prof.verificationStatus === 'PENDING' ? '<p>Submitted. Waiting for admin review.</p>' : `<p class="muted">The Beti Bachao trust team verifies every volunteer personally (ID shown on a video call or in person, plus a live check). <strong>Never upload ID documents in this app.</strong> Request verification and the team will contact you.</p><button class="btn btn-primary" data-act="vol-verify">Request verification</button>`}
+      ${prof.verificationStatus === 'PENDING' ? '<p>Submitted. Waiting for admin review.</p>' : prof.verificationStatus === 'RETRAIN' && prof.trainingCompleted.length < prof.trainingModules.length ? '<p>After your verification call you were asked to complete the training again. Finish every module below, then request a new call here.</p>' : `<p class="muted">The Beti Bachao trust team verifies every volunteer personally (ID shown on a video call or in person, plus a live check). <strong>Never upload ID documents in this app.</strong> Request verification and the team will contact you.</p><button class="btn btn-primary" data-act="vol-verify">Request verification</button>`}
     </section>` : ''}
     ${prof.trainingCompleted.length < prof.trainingModules.length ? `<section class="card"><h2>Training</h2><ul class="training">${prof.trainingModules.map((m) => `<li>${prof.trainingCompleted.includes(m.id) ? '✅' : `<button class="btn btn-ghost btn-sm" data-act="vol-train" data-id="${esc(m.id)}">Start</button>`} ${esc(m.title)}</li>`).join('')}</ul></section>` : ''}
     <section class="card"><h2>Alerts</h2>
@@ -939,6 +945,7 @@ function volunteerDetail(a) {
     ` : a.open && !a.alertResponse ? `
       <p class="muted">${esc(a.precisionNote || '')}</p>
       ${a.approxArea ? `<p>Approximate area (±${esc(a.approxArea.uncertaintyKm)} km) — exact position after acceptance.</p>` : ''}
+      <p class="small muted">Accept only if you are sober, alert and can get there safely.</p>
       <div class="row"><button class="btn btn-primary btn-lg" data-act="vol-accept" data-id="${esc(a.id)}">Accept & respond</button><button class="btn btn-ghost" data-act="vol-decline" data-id="${esc(a.id)}">Decline</button></div>
       ${infoTip('More info', `By accepting you agree to the Code of Conduct. Accepting does not end the search — backup is kept looking.`)}
     ` : `<p class="muted">${a.alertResponse ? `You responded: ${esc(pretty(a.alertResponse))}.` : ''}</p>`}
@@ -1002,7 +1009,7 @@ function opsDetail(d, tl, cfg) {
     ${d.search?.secondsLeft != null ? `<p>Search stage ${d.search.stage + 1}/3 (${esc(d.search.radiusKm)} km) · next expansion in <span data-live="stage-countdown-raw" data-deadline="${esc(d.search.deadline)}"></span></p>` : ''}
     <h3>Responders</h3>
     <table class="tbl"><thead><tr><th>Volunteer</th><th>Role</th><th>Status</th><th>Dist.</th><th></th></tr></thead><tbody>
-      ${d.assignments.map((a) => `<tr><td>${esc(a.volunteerName)}</td><td>${esc(a.role)}</td><td>${esc(pretty(a.status))}${a.stallFlagged ? ' ⚠️ stalled' : ''}</td><td>${a.distanceKm != null ? esc(a.distanceKm) + ' km' : '—'}</td><td>${['ACCEPTED', 'EN_ROUTE', 'ARRIVED', 'ASSISTING'].includes(a.status) && !d.closed ? `<button class="btn btn-ghost btn-sm" data-act="op-reassign" data-id="${esc(d.id)}" data-aid="${esc(a.id)}">Remove</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">None yet</td></tr>'}
+      ${d.assignments.map((a) => `<tr><td>${esc(a.volunteerName)}</td><td>${esc(a.role)}</td><td>${esc(pretty(a.status))}${a.stallFlagged ? ' ⚠️ stalled' : ''}</td><td>${a.distanceKm != null ? esc(a.distanceKm) + ' km' : '—'}</td><td>${['ACCEPTED', 'EN_ROUTE', 'ARRIVED', 'ASSISTING'].includes(a.status) && !d.closed ? `<button class="btn btn-ghost btn-sm" data-act="op-reassign" data-id="${esc(d.id)}" data-aid="${esc(a.id)}">Remove</button>` : ''}${a.volunteerId ? `<button class="btn btn-ghost btn-sm" data-act="adm-review" data-id="${esc(a.volunteerId)}" data-d="RETRAIN">🎓 Retrain</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">None yet</td></tr>'}
     </tbody></table>
     <div class="ai-box">
       <p><strong>Prank-risk (advisory):</strong> <span class="badge ${d.prankRisk?.level === 'HIGH' ? 'badge-danger' : d.prankRisk?.level === 'MEDIUM' ? 'badge-warn' : 'badge-ok'}">${esc(d.prankRisk?.level || 'LOW')}</span> ${esc((d.prankRisk?.reasons || []).join('; '))} <small class="muted">${esc(d.prankRisk?.note || '')}</small>
@@ -1065,8 +1072,8 @@ async function viewAdmin() {
           <td>${v.trainingDone}/${v.trainingTotal}</td>
           <td>${v.stats?.avgRating != null ? `${esc(v.stats.avgRating)}★ (${v.stats.ratings})` : '—'}${v.stats?.feltUnsafe ? `<br><small class="danger-text">${v.stats.feltUnsafe} felt unsafe</small>` : ''}${v.stats?.noShows ? `<br><small>${v.stats.noShows} no-show</small>` : ''}</td>
           <td>${v.available ? 'On' : 'Off'}</td>
-          <td class="actions">${v.verificationStatus === 'PENDING' ? `<button class="btn btn-sm btn-secondary" data-act="adm-call" data-id="${esc(v.userId)}">📹 ${v.request?.call ? 'Re-book' : 'Book'} call</button><button class="btn btn-sm btn-primary" data-act="adm-approve" data-id="${esc(v.userId)}" data-name="${esc(v.displayName)}">Approve</button><button class="btn btn-sm btn-ghost" data-act="adm-review" data-id="${esc(v.userId)}" data-d="REJECT">Reject</button>` : ''}
-          ${v.suspendedReason ? `<button class="btn btn-sm btn-ghost" data-act="adm-review" data-id="${esc(v.userId)}" data-d="REINSTATE">Reinstate</button>` : v.verificationStatus === 'VERIFIED' ? `<button class="btn btn-sm btn-ghost danger-text" data-act="adm-review" data-id="${esc(v.userId)}" data-d="SUSPEND">Suspend</button>` : ''}</td></tr>`).join('')}
+          <td class="actions">${v.verificationStatus === 'PENDING' ? `<button class="btn btn-sm btn-secondary" data-act="adm-call" data-id="${esc(v.userId)}">📹 ${v.request?.call ? 'Re-book' : 'Book'} call</button><button class="btn btn-sm btn-primary" data-act="adm-approve" data-id="${esc(v.userId)}" data-name="${esc(v.displayName)}">Approve</button><button class="btn btn-sm btn-ghost" data-act="adm-review" data-id="${esc(v.userId)}" data-d="RETRAIN">🎓 Retrain</button><button class="btn btn-sm btn-ghost" data-act="adm-review" data-id="${esc(v.userId)}" data-d="REJECT">Reject</button>` : ''}
+          ${v.suspendedReason ? `<button class="btn btn-sm btn-ghost" data-act="adm-review" data-id="${esc(v.userId)}" data-d="REINSTATE">Reinstate</button>` : v.verificationStatus === 'VERIFIED' ? `<button class="btn btn-sm btn-ghost" data-act="adm-review" data-id="${esc(v.userId)}" data-d="RETRAIN">🎓 Retrain</button><button class="btn btn-sm btn-ghost danger-text" data-act="adm-review" data-id="${esc(v.userId)}" data-d="SUSPEND">Suspend</button>` : ''}${v.retrainReason ? `<br><small>🎓 Retraining: ${esc(v.retrainReason)}</small>` : ''}</td></tr>`).join('')}
         </tbody></table></section>`;
     } else if (tab === 'users') {
       const f = st.userFilter || {};
@@ -1389,7 +1396,7 @@ const actions = {
     try { await st.api.deleteAccount(); st.me = null; go('#/'); } catch (e) { showErr(e); }
   },
   async 'report-abuse'(el) {
-    const r = await modal({ title: 'Report a concern', body: `<label>Category<select name="category"><option value="VOLUNTEER_MISCONDUCT">Volunteer misconduct</option><option value="STALKING">Stalking / misuse of location</option><option value="FALSE_ALERT">False alert</option><option value="PRIVACY_BREACH">Privacy breach</option><option value="OTHER">Other</option></select></label><label>Details<textarea name="details" maxlength="1000"></textarea></label>`, actions: [{ id: 'send', label: 'Send report', kind: 'primary' }, { id: 'no', label: t('cancel') }] });
+    const r = await modal({ title: 'Report a concern', body: `<label>Category<select name="category"><option value="VOLUNTEER_MISCONDUCT">Volunteer misconduct</option><option value="UNDER_INFLUENCE">Responder seemed drunk or under the influence</option><option value="STALKING">Stalking / misuse of location</option><option value="FALSE_ALERT">False alert</option><option value="PRIVACY_BREACH">Privacy breach</option><option value="OTHER">Other</option></select></label><label>Details<textarea name="details" maxlength="1000"></textarea></label>`, actions: [{ id: 'send', label: 'Send report', kind: 'primary' }, { id: 'no', label: t('cancel') }] });
     if (r.id !== 'send') return;
     try { await st.api.reportAbuse({ incidentId: el.dataset.id || null, category: r.data.category, details: r.data.details }); toast('Report sent to the trust team', 'ok'); } catch (e) { showErr(e); }
   },
@@ -1448,9 +1455,19 @@ const actions = {
   // volunteer
   async 'vol-avail'(el) {
     const on = el.dataset.on === '1';
+    if (on) {
+      const hrs = st.volProf?.fitForDutyHours || 8; // from the last profile shown
+      const f = await modal({ title: 'Are you fit to respond?', body: `<p>Someone in danger needs a responder who is sober and alert. Tick all three to go on duty.</p>
+        <label class="switch"><input type="checkbox" name="sober"> I have had no alcohol, drugs, or medicine that makes me drowsy (such as sleeping pills or some cough, pain or allergy medicines)</label>
+        <label class="switch"><input type="checkbox" name="alert"> I am awake and alert, and can travel safely within a few minutes</label>
+        <label class="switch"><input type="checkbox" name="promise"> I will go off duty straight away if this changes</label>
+        <p class="muted small">Duty lasts ${hrs} hours. After that you go off duty automatically and are asked again.</p>`, actions: [{ id: 'go', label: 'Go on duty', kind: 'primary' }, { id: 'no', label: t('cancel') }] });
+      if (f.id !== 'go') return;
+      if (!(f.data.sober && f.data.alert && f.data.promise)) return toast('If you can\'t tick all three, please stay off duty for now. Thank you for being honest.', 'warn', 6000);
+    }
     const loc = on ? await volLoc() : null;
     if (on && !loc) return toast('Allow location so nearby SOS alerts can reach you', 'error');
-    try { await st.api.setAvailability({ available: on, location: loc }); store.set('onDuty', on); if (on) enablePush(true); render(); } catch (e) { showErr(e); }
+    try { await st.api.setAvailability({ available: on, location: loc, fitForDuty: on || undefined }); store.set('onDuty', on); if (on) enablePush(true); render(); } catch (e) { showErr(e); }
   },
   async 'vol-locate'() { try { const loc = await volLoc(); if (!loc) return toast('No location available', 'error'); await st.api.setAvailability({ location: loc }); toast('Location updated', 'ok'); render(); } catch (e) { showErr(e); } },
   async 'vol-verify'() {
@@ -1462,7 +1479,12 @@ const actions = {
   },
   async 'vol-train'(el) {
     const m = TRAINING_MODULES.find((x) => x.id === el.dataset.id);
-    const content = { 'code-of-conduct': CONDUCT.map((c) => `<li>${esc(c)}</li>`).join(''), 'de-escalation': '<li>Stay calm, keep distance, use a low voice.</li><li>Your job is to accompany and protect — not to confront.</li><li>Leave with her to a public, well-lit place if she agrees.</li>', 'emergency-calling': '<li>Call the local emergency number for violence, weapons, injury or imminent danger.</li><li>Give the exact location, what you see, and number of people.</li><li>Use "Request emergency escalation" in the app too.</li>', privacy: '<li>Never screenshot, share or store her location or identity.</li><li>Location access is logged and audited.</li><li>Misuse leads to removal and referral to authorities.</li>', 'safe-handover': '<li>Stay until she confirms she is safe in the app or emergency services take over.</li><li>Arrival alone never ends an incident.</li><li>Tap "Unable to help" immediately if you must leave.</li>' }[m.id];
+    const content = { 'code-of-conduct': CONDUCT.map((c) => `<li>${esc(c)}</li>`).join(''), 'de-escalation': '<li>Stay calm, keep distance, use a low voice.</li><li>Your job is to accompany and protect — not to confront.</li><li>Leave with her to a public, well-lit place if she agrees.</li>', 'emergency-calling': '<li>Call the local emergency number for violence, weapons, injury or imminent danger.</li><li>Give the exact location, what you see, and number of people.</li><li>Use "Request emergency escalation" in the app too.</li>', privacy: '<li>Never screenshot, share or store her location or identity.</li><li>Location access is logged and audited.</li><li>Misuse leads to removal and referral to authorities.</li>', 'safe-handover': '<li>Stay until she confirms she is safe in the app or emergency services take over.</li><li>Arrival alone never ends an incident.</li><li>Tap "Unable to help" immediately if you must leave.</li>',
+      'fit-for-duty': '<li>Never go on duty or respond after alcohol, drugs, or medicines that make you drowsy (sleeping pills, some cough syrups, painkillers or allergy tablets).</li><li>If you are very tired, unwell or upset, stay off duty. A responder who is not fully alert can put her, and you, in danger.</li><li>If you have been drinking, never drive or ride to an SOS, even to help.</li><li>If you become unfit while on duty, go off duty at once, and tap "Unable to help" on any SOS you have accepted.</li><li>Responding under the influence leads to suspension. Anyone can report it in the app.</li>',
+      'duty-status': '<li>Go on duty only when you can leave within a few minutes and travel safely.</li><li>Go off duty before you sleep, drive a long way, work where you can\'t leave, travel out of your area, or when your battery is low.</li><li>Every time you go on duty you confirm you are fit. Duty lasts 8 hours, then the app takes you off duty and asks again.</li><li>Keep location on while on duty, so alerts reach the nearest volunteers.</li><li>Never accept an SOS you can\'t reach. Decline it, and another volunteer will be found.</li>',
+      'trauma-support': '<li>Believe her. Listen; never question or blame her.</li><li>Ask before you touch her, even to help.</li><li>Let her decide whether to call the police or her family. Offer; don\'t push.</li><li>Speak calmly and simply. Help her to a safe place to sit, and offer water.</li><li>Never post or talk about her or what happened.</li>',
+      'first-aid': '<li>Check for danger before you go close.</li><li>For heavy bleeding, press firmly on the wound with a clean cloth.</li><li>Don\'t move someone with a head, neck or back injury unless they are in danger where they are.</li><li>Call an ambulance (108 in India) for injury, unconsciousness or breathing trouble.</li><li>Do only what you are trained to do, and stay with her until help arrives.</li>',
+      'child-safety': '<li>If you see the missing child, don\'t chase, grab or frighten them.</li><li>Keep them in sight from a distance, stay in a public place, and report the sighting in Khoj straight away.</li><li>Call the police and let the police and the family take over.</li><li>Never go alone into a private place or a vehicle.</li><li>Never share the child\'s photo outside the app.</li>' }[m.id];
     const r = await modal({ title: m.title, body: `<ul>${content}</ul><label class="switch"><input type="checkbox" name="ack"> I understand and will follow this</label>`, actions: [{ id: 'done', label: 'Complete module', kind: 'primary' }, { id: 'no', label: t('cancel') }] });
     if (r.id !== 'done') return;
     if (!r.data.ack) return toast('Please tick "I understand"', 'warn');
@@ -1531,7 +1553,8 @@ const actions = {
   },
   async 'adm-review'(el) {
     let reason = null;
-    if (el.dataset.d !== 'APPROVE') { const r = await modal({ title: `${pretty(el.dataset.d)} volunteer`, body: '<label>Reason (5+ chars)<input name="reason" required minlength="5"></label>', actions: [{ id: 'go', label: 'Confirm', kind: 'primary' }, { id: 'no', label: t('cancel') }] }); if (r.id !== 'go') return; reason = r.data.reason; }
+    const retrain = el.dataset.d === 'RETRAIN';
+    if (el.dataset.d !== 'APPROVE') { const r = await modal({ title: retrain ? 'Send volunteer for retraining' : `${pretty(el.dataset.d)} volunteer`, body: `${retrain ? '<p>Their training is reset and they stop getting SOS alerts until they complete every module again. Someone not yet approved must also book a new verification call. They see your reason.</p>' : ''}<label>Reason (5+ chars)<input name="reason" required minlength="5"></label>`, actions: [{ id: 'go', label: 'Confirm', kind: 'primary' }, { id: 'no', label: t('cancel') }] }); if (r.id !== 'go') return; reason = r.data.reason; }
     try { await st.api.reviewVolunteer(el.dataset.id, { decision: el.dataset.d, reason }); render(); } catch (e) { showErr(e); }
   },
   async 'adm-resolve'(el) { const r = await modal({ title: 'Resolve report', body: '<label>Resolution<input name="resolution" maxlength="300"></label>', actions: [{ id: 'go', label: 'Resolve', kind: 'primary' }, { id: 'no', label: t('cancel') }] }); if (r.id !== 'go') return; try { await st.api.resolveAbuse(el.dataset.id, { resolution: r.data.resolution }); render(); } catch (e) { showErr(e); } },

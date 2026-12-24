@@ -1,5 +1,6 @@
 // Test fixtures only (never shipped to users): fictional people for automated tests.
 // Default centre: Kurnool, Andhra Pradesh (proposed pilot region).
+import { TRAINING_MODULES } from '../public/core/engine.js';
 
 export const DEMO_CENTER = { lat: 15.8281, lng: 78.0373, label: 'Kurnool (synthetic demo area)' };
 export const DEMO_PASSWORD = 'demo1234';
@@ -45,7 +46,8 @@ export function seedDemo(engine, { passwordHash = null, mfaSecret = null } = {})
     const p = engine.vol(u.id);
     p.demoKm = v.km; p.demoBearing = v.brg;
     if (v.verified) { p.verificationStatus = 'VERIFIED'; p.verificationExpiresAt = engine.iso(engine.now() + 365 * 864e5); }
-    if (v.trained) p.trainingCompleted = ['code-of-conduct', 'de-escalation', 'emergency-calling', 'privacy', 'safe-handover'];
+    if (v.trained) p.trainingCompleted = TRAINING_MODULES.map((m) => m.id);
+    if (v.available) p.fitDeclaredAt = new Date().toISOString();
     p.available = v.available;
     p.lastLocation = { ...offset(DEMO_CENTER, v.km, v.brg), accuracyM: 15 };
     p.lastLocationAt = engine.iso();
