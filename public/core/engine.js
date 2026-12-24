@@ -15,13 +15,13 @@
 //   • escalation adapter is SIMULATED until a real integration is approved
 //   • append-only, hash-chained audit log
 
-import { haversineKm, isValidLatLng, approxPoint, distanceBand, approxEtaMinutes, impliedSpeedKmh, bearingDeg } from './geo.js?v=my1sqhi4';
-import { DEFAULT_CONFIG, COUNTRIES, validateConfig } from './config.js?v=my1sqhi4';
-import { protectMethods, duplicateIn, phoneKey } from './protect.js?v=my1sqhi4';
-import { toE164, dialInfo } from './dial.js?v=my1sqhi4';
-import { khojMethods } from './khoj.js?v=my1sqhi4';
-import { careMethods } from './care.js?v=my1sqhi4';
-import { communityMethods } from './community.js?v=my1sqhi4';
+import { haversineKm, isValidLatLng, approxPoint, distanceBand, approxEtaMinutes, impliedSpeedKmh, bearingDeg } from './geo.js?v=my1thl90';
+import { DEFAULT_CONFIG, COUNTRIES, validateConfig } from './config.js?v=my1thl90';
+import { protectMethods, duplicateIn, phoneKey } from './protect.js?v=my1thl90';
+import { toE164, dialInfo } from './dial.js?v=my1thl90';
+import { khojMethods } from './khoj.js?v=my1thl90';
+import { careMethods } from './care.js?v=my1thl90';
+import { communityMethods } from './community.js?v=my1thl90';
 
 export const S = Object.freeze({
   CREATED: 'CREATED',
@@ -351,7 +351,7 @@ export class Engine {
   // Admin books the video call where the volunteer shows Aadhaar front and back.
   // The call is a private Jitsi room; it is never recorded and no ID image is stored.
   scheduleVerificationCall(actor, volunteerId, { scheduledAt }) {
-    const a = this.requireRole(actor, 'admin');
+    const a = this.requireRole(actor, 'admin', 'operator');
     const rec = [...this.db.verifications].reverse().find((r) => r.volunteerId === volunteerId && r.status === 'PENDING');
     if (!rec) fail(404, 'NO_PENDING_REQUEST', 'This volunteer has no pending verification request');
     const t = Date.parse(scheduledAt);
@@ -1150,13 +1150,13 @@ export class Engine {
   }
 
   listVolunteers(actor) {
-    this.requireRole(actor, 'admin'); // phones, emails and ID checks: admin only (least privilege)
+    this.requireRole(actor, 'admin', 'operator'); // phones, emails and ID checks: staff who verify volunteers
     return this.db.volunteers.filter((v) => this.user(v.userId)?.status !== 'DELETED').map((v) => ({ userId: v.userId, displayName: this.user(v.userId)?.displayName, email: this.user(v.userId)?.email, request: (({ contactPhone, area, submittedAt, status, call, checklist } = {}) => ({ contactPhone, area, submittedAt, status, call, aadhaarMasked: checklist?.aadhaarMasked || null }))([...this.db.verifications].reverse().find((r) => r.volunteerId === v.userId) || {}), stats: this.volunteerStats(v.userId), accountStatus: this.user(v.userId)?.status, verificationStatus: v.verificationStatus, trainingDone: v.trainingCompleted.length, trainingTotal: TRAINING_MODULES.length, available: v.available, noShowCount: v.noShowCount, suspendedReason: v.suspendedReason, retrainReason: v.retrainReason || null, eligibility: this.volunteerEligibility(v), badgeApplication: v.badgeApplication ? { status: v.badgeApplication.status } : null }));
   }
 
   reviewVolunteer(actor, volunteerId, { decision, reason, checklist = null }) {
-    // RETRAIN can come from an admin after the verification call, or from an operator who saw a problem on an SOS.
-    const a = decision === 'RETRAIN' ? this.requireRole(actor, 'admin', 'operator') : this.requireRole(actor, 'admin');
+    // Admins and operators both verify volunteers: approve, reject, retrain, suspend and reinstate.
+    const a = this.requireRole(actor, 'admin', 'operator');
     const v = this.vol(volunteerId);
     if (!v) fail(404, 'NOT_FOUND');
     if (!['APPROVE', 'REJECT', 'SUSPEND', 'REINSTATE', 'RETRAIN'].includes(decision)) fail(400, 'INVALID_DECISION');

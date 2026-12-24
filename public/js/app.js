@@ -1,16 +1,16 @@
-import { createApi, uuid } from './api.js?v=my1sqhi4';
-import { t, setLang, detectLang, LANGS, lang, sosWords, speechLang, ownSosWords, sosVoiceLang } from './i18n.js?v=my1sqhi4';
-import { esc, $, $$, toast, modal, fmtTime, ago, radarSvg, ppiSvg, ppiTable, niceRange, stepRange } from './ui.js?v=my1sqhi4';
-import { liveMapHtml, syncMaps, animateMaps, recentre } from './livemap.js?v=my1sqhi4';
-import { geo, battery, keepAwake, vibrate, siren, ringer, shake, voice, recorder, contacts, mapsLink, smsHref, whatsappHref, nativeShare, safeWalk, prefs, store } from './safety.js?v=my1sqhi4';
-import { TRAINING_MODULES } from '../core/engine.js?v=my1sqhi4';
-import { isNative, platform, native, serverUrl, setServerUrl } from './native.js?v=my1sqhi4';
-import { initProtect } from './protect-ui.js?v=my1sqhi4';
-import { initKhoj } from './khoj-ui.js?v=my1sqhi4';
-import { initCare } from './care-ui.js?v=my1sqhi4';
-import { initCommunity } from './community-ui.js?v=my1sqhi4';
-import { a11y, announce, speakStatus } from './a11y.js?v=my1sqhi4';
-import { phoneInput, readPhone, guessCountry, bindPhoneFields } from './phone.js?v=my1sqhi4';
+import { createApi, uuid } from './api.js?v=my1thl90';
+import { t, setLang, detectLang, LANGS, lang, sosWords, speechLang, ownSosWords, sosVoiceLang } from './i18n.js?v=my1thl90';
+import { esc, $, $$, toast, modal, fmtTime, ago, radarSvg, ppiSvg, ppiTable, niceRange, stepRange } from './ui.js?v=my1thl90';
+import { liveMapHtml, syncMaps, animateMaps, recentre } from './livemap.js?v=my1thl90';
+import { geo, battery, keepAwake, vibrate, siren, ringer, shake, voice, recorder, contacts, mapsLink, smsHref, whatsappHref, nativeShare, safeWalk, prefs, store } from './safety.js?v=my1thl90';
+import { TRAINING_MODULES } from '../core/engine.js?v=my1thl90';
+import { isNative, platform, native, serverUrl, setServerUrl } from './native.js?v=my1thl90';
+import { initProtect } from './protect-ui.js?v=my1thl90';
+import { initKhoj } from './khoj-ui.js?v=my1thl90';
+import { initCare } from './care-ui.js?v=my1thl90';
+import { initCommunity } from './community-ui.js?v=my1thl90';
+import { a11y, announce, speakStatus } from './a11y.js?v=my1thl90';
+import { phoneInput, readPhone, guessCountry, bindPhoneFields } from './phone.js?v=my1thl90';
 let P = null; // autonomous-protection screens (protect-ui.js), set up in boot()
 let K = null; // Khoj missing-child screens (khoj-ui.js)
 let CARE = null; // Safe Spots, Safe Wait, Report with a Buddy (care-ui.js)
@@ -186,7 +186,7 @@ function shell(content, { nav = true } = {}) {
   const links = {
     user: [['#/home', '🛡️', t('home')], ['#/trip', '🚕', 'Travel'], ['#/dashboard', '📊', 'My safety'], ['#/settings', '⚙️', t('settings')]],
     volunteer: [['#/volunteer', '🤝', 'Volunteer'], ['#/khoj', '🔎', 'Khoj'], ['#/settings', '⚙️', t('settings')]],
-    operator: [['#/ops', '🛰️', 'Operations'], ['#/khoj', '🔎', 'Khoj'], ['#/settings', '⚙️', t('settings')]],
+    operator: [['#/ops', '🛰️', 'Operations'], ['#/volunteers', '🤝', 'Volunteers'], ['#/khoj', '🔎', 'Khoj'], ['#/settings', '⚙️', t('settings')]],
     admin: [['#/admin', '🗂️', 'Admin'], ['#/ops', '🛰️', 'Operations'], ['#/khoj', '🔎', 'Khoj'], ['#/settings', '⚙️', t('settings')]],
     police: [['#/khoj', '🔎', 'Khoj'], ['#/settings', '⚙️', t('settings')]],
   }[role] || [];
@@ -1037,6 +1037,31 @@ function opsDetail(d, tl, cfg) {
 }
 
 // ------------------------------------------------------------------ admin
+// Volunteer verification table: used by the admin's Volunteers tab and the operator's Volunteers page.
+async function volunteersTable() {
+  const { items } = await st.api.adminVolunteers();
+  const order = { PENDING: 0, RETRAIN: 1, NOT_STARTED: 2, VERIFIED: 3, REJECTED: 4 };
+  items.sort((a, b) => (b.stats?.reviewNeeded - a.stats?.reviewNeeded) || (order[a.verificationStatus] - order[b.verificationStatus]));
+  return `<section class="card"><h2>Volunteers</h2>${infoTip('More info', `Verification: book a video call → on the call the volunteer shows the Aadhaar front and back next to their face → approve with the checklist. Never photograph, record or store the Aadhaar.`)}
+    <table class="tbl"><thead><tr><th>Name</th><th>Phone · area</th><th>Status</th><th>Call</th><th>Training</th><th>Rating</th><th>Duty</th><th>Actions</th></tr></thead><tbody>
+    ${items.map((v) => `<tr class="${v.stats?.reviewNeeded ? 'row-flag' : ''}"><td>${esc(v.displayName)}${v.stats?.reviewNeeded ? ' <span class="badge badge-danger">review</span>' : ''}${v.badgeApplication?.status === 'PENDING' && st.me?.role === 'admin' ? ` <button class="badge badge-warn" data-act="badge-goto">🏅 badges to confirm</button>` : ''}<br><small>${esc(v.email || '')}</small></td>
+      <td>${esc(v.request?.contactPhone || '—')}<br><small>${esc(v.request?.area || '')}</small></td>
+      <td>${esc(pretty(v.verificationStatus))}${v.request?.aadhaarMasked ? `<br><small>${esc(v.request.aadhaarMasked)}</small>` : ''}${v.suspendedReason ? '<br><small class="danger-text">suspended</small>' : ''}</td>
+      <td>${v.request?.call ? `<small>${esc(new Date(v.request.call.scheduledAt).toLocaleString())}</small><br><a href="${esc(v.request.call.roomUrl)}" target="_blank" rel="noopener">Join</a>` : '—'}</td>
+      <td>${v.trainingDone}/${v.trainingTotal}</td>
+      <td>${v.stats?.avgRating != null ? `${esc(v.stats.avgRating)}★ (${v.stats.ratings})` : '—'}${v.stats?.feltUnsafe ? `<br><small class="danger-text">${v.stats.feltUnsafe} felt unsafe</small>` : ''}${v.stats?.noShows ? `<br><small>${v.stats.noShows} no-show</small>` : ''}</td>
+      <td>${v.available ? 'On' : 'Off'}</td>
+      <td class="actions">${v.verificationStatus === 'PENDING' ? `<button class="btn btn-sm btn-secondary" data-act="adm-call" data-id="${esc(v.userId)}">📹 ${v.request?.call ? 'Re-book' : 'Book'} call</button><button class="btn btn-sm btn-primary" data-act="adm-approve" data-id="${esc(v.userId)}" data-name="${esc(v.displayName)}">Approve</button><button class="btn btn-sm btn-ghost" data-act="adm-review" data-id="${esc(v.userId)}" data-d="RETRAIN">🎓 Retrain</button><button class="btn btn-sm btn-ghost" data-act="adm-review" data-id="${esc(v.userId)}" data-d="REJECT">Reject</button>` : ''}
+      ${v.suspendedReason ? `<button class="btn btn-sm btn-ghost" data-act="adm-review" data-id="${esc(v.userId)}" data-d="REINSTATE">Reinstate</button>` : v.verificationStatus === 'VERIFIED' ? `<button class="btn btn-sm btn-ghost" data-act="adm-review" data-id="${esc(v.userId)}" data-d="RETRAIN">🎓 Retrain</button><button class="btn btn-sm btn-ghost danger-text" data-act="adm-review" data-id="${esc(v.userId)}" data-d="SUSPEND">Suspend</button>` : ''}${v.retrainReason ? `<br><small>🎓 Retraining: ${esc(v.retrainReason)}</small>` : ''}</td></tr>`).join('')}
+    </tbody></table></section>`;
+}
+
+async function viewOpsVolunteers() {
+  let body;
+  try { body = await volunteersTable(); } catch (e) { return failView(e); }
+  return shell(`<h1>Volunteers</h1>${body}`);
+}
+
 async function viewAdmin() {
   const tab = st.adminTab;
   const tabs = [['impact', 'Impact'], ['policy', 'Policy'], ['stations', 'Police stations'], ['volunteers', 'Volunteers'], ['users', 'Users'], ['staff', 'Operators'], ['abuse', 'Abuse reports'], ['community', 'Community'], ['audit', 'Audit log'], ['integrations', 'Integrations']];
@@ -1060,21 +1085,7 @@ async function viewAdmin() {
         <label>Default country<select name="countryCode">${Object.entries(st.cfg.countries).map(([k, v]) => `<option value="${k}" ${k === config.countryCode ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>
         <div class="full"><button class="btn btn-primary">Save policy</button></div></form>`;
     } else if (tab === 'volunteers') {
-      const { items } = await st.api.adminVolunteers();
-      const order = { PENDING: 0, NOT_STARTED: 1, VERIFIED: 2, REJECTED: 3 };
-      items.sort((a, b) => (b.stats?.reviewNeeded - a.stats?.reviewNeeded) || (order[a.verificationStatus] - order[b.verificationStatus]));
-      body = `<section class="card"><h2>Volunteers</h2>${infoTip('More info', `Verification: book a video call → on the call the volunteer shows the Aadhaar front and back next to their face → approve with the checklist. Never photograph, record or store the Aadhaar.`)}
-        <table class="tbl"><thead><tr><th>Name</th><th>Phone · area</th><th>Status</th><th>Call</th><th>Training</th><th>Rating</th><th>Duty</th><th>Actions</th></tr></thead><tbody>
-        ${items.map((v) => `<tr class="${v.stats?.reviewNeeded ? 'row-flag' : ''}"><td>${esc(v.displayName)}${v.stats?.reviewNeeded ? ' <span class="badge badge-danger">review</span>' : ''}${v.badgeApplication?.status === 'PENDING' ? ` <button class="badge badge-warn" data-act="badge-goto">🏅 badges to confirm</button>` : ''}<br><small>${esc(v.email || '')}</small></td>
-          <td>${esc(v.request?.contactPhone || '—')}<br><small>${esc(v.request?.area || '')}</small></td>
-          <td>${esc(pretty(v.verificationStatus))}${v.request?.aadhaarMasked ? `<br><small>${esc(v.request.aadhaarMasked)}</small>` : ''}${v.suspendedReason ? '<br><small class="danger-text">suspended</small>' : ''}</td>
-          <td>${v.request?.call ? `<small>${esc(new Date(v.request.call.scheduledAt).toLocaleString())}</small><br><a href="${esc(v.request.call.roomUrl)}" target="_blank" rel="noopener">Join</a>` : '—'}</td>
-          <td>${v.trainingDone}/${v.trainingTotal}</td>
-          <td>${v.stats?.avgRating != null ? `${esc(v.stats.avgRating)}★ (${v.stats.ratings})` : '—'}${v.stats?.feltUnsafe ? `<br><small class="danger-text">${v.stats.feltUnsafe} felt unsafe</small>` : ''}${v.stats?.noShows ? `<br><small>${v.stats.noShows} no-show</small>` : ''}</td>
-          <td>${v.available ? 'On' : 'Off'}</td>
-          <td class="actions">${v.verificationStatus === 'PENDING' ? `<button class="btn btn-sm btn-secondary" data-act="adm-call" data-id="${esc(v.userId)}">📹 ${v.request?.call ? 'Re-book' : 'Book'} call</button><button class="btn btn-sm btn-primary" data-act="adm-approve" data-id="${esc(v.userId)}" data-name="${esc(v.displayName)}">Approve</button><button class="btn btn-sm btn-ghost" data-act="adm-review" data-id="${esc(v.userId)}" data-d="RETRAIN">🎓 Retrain</button><button class="btn btn-sm btn-ghost" data-act="adm-review" data-id="${esc(v.userId)}" data-d="REJECT">Reject</button>` : ''}
-          ${v.suspendedReason ? `<button class="btn btn-sm btn-ghost" data-act="adm-review" data-id="${esc(v.userId)}" data-d="REINSTATE">Reinstate</button>` : v.verificationStatus === 'VERIFIED' ? `<button class="btn btn-sm btn-ghost" data-act="adm-review" data-id="${esc(v.userId)}" data-d="RETRAIN">🎓 Retrain</button><button class="btn btn-sm btn-ghost danger-text" data-act="adm-review" data-id="${esc(v.userId)}" data-d="SUSPEND">Suspend</button>` : ''}${v.retrainReason ? `<br><small>🎓 Retraining: ${esc(v.retrainReason)}</small>` : ''}</td></tr>`).join('')}
-        </tbody></table></section>`;
+      body = await volunteersTable();
     } else if (tab === 'users') {
       const f = st.userFilter || {};
       const res = st.userResults;
@@ -1205,6 +1216,7 @@ async function renderScreen() {
     case 'settings': if (!guard()) return; html = await viewSettings(); break;
     case 'volunteer': if (!guard(['volunteer'])) return; html = await viewVolunteer(); st.pollTimer = setInterval(refreshSoft, 6000); break;
     case 'ops': if (!guard(['operator', 'admin'])) return; html = await viewOps(); st.pollTimer = setInterval(refreshSoft, 6000); break;
+    case 'volunteers': if (!guard(['operator', 'admin'])) return; html = await viewOpsVolunteers(); break;
     case 'admin': if (!guard(['admin'])) return; html = await viewAdmin(); break;
     default: html = shell('<p>Page not found.</p>');
   }

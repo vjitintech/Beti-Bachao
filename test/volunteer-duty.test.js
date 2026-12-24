@@ -69,7 +69,7 @@ test('retrain after the verification call: training reset, new request and call 
   } finally { S.app.server.close(); }
 });
 
-test('operator can send an approved volunteer for retraining; nobody else can', async () => {
+test('operator can send an approved volunteer for retraining; volunteers and women cannot', async () => {
   const S = await boot(null);
   try {
     const W = await world(S.base);
@@ -82,8 +82,7 @@ test('operator can send an approved volunteer for retraining; nobody else can', 
     const op = client(S.base);
     const secret = (await op.call('POST', '/auth/login', { email: 'op3@test.betibachao.app', password: 'temporary-pass-1234' })).body.mfaEnroll.secret;
     assert.equal((await op.call('POST', '/auth/login', { email: 'op3@test.betibachao.app', password: 'temporary-pass-1234', mfaCode: totp(secret) })).status, 200);
-    // Operators can only retrain: approving or suspending stays with the admin
-    assert.equal((await op.call('POST', `/admin/volunteers/${meena}/review`, { decision: 'SUSPEND', reason: 'not allowed for operators' })).status, 403);
+
     const sos = await W.user.call('POST', '/incidents', { idempotencyKey: 'retrain-op', location: { ...HER, accuracyM: 10, source: 'gps' } });
     await wait(300);
     await W.asha.call('POST', `/incidents/${sos.body.incident.id}/accept`);
@@ -121,5 +120,39 @@ test('new training modules: grace period for volunteers verified before they wer
     // Volunteers verified after the modules were added (or sent for retraining) need all of them
     v.verificationExpiresAt = new Date(since + 864e5 + 365 * 864e5).toISOString();
     assert.equal(e.trainingMissing(v, since + 2 * 864e5).length, 5);
+  } finally { S.app.server.close(); }
+});
+
+test('operators verify volunteers: list, book the call, approve, reject, suspend and reinstate', async () => {
+  const S = await boot(null);
+  try {
+    const W = await world(S.base);
+    await W.admin.call('POST', '/admin/staff', { displayName: 'Op', email: 'op4@test.betibachao.app', role: 'operator', password: 'temporary-pass-1234' });
+    const op = client(S.base);
+    const secret = (await op.call('POST', '/auth/login', { email: 'op4@test.betibachao.app', password: 'temporary-pass-1234' })).body.mfaEnroll.secret;
+    assert.equal((await op.call('POST', '/auth/login', { email: 'op4@test.betibachao.app', password: 'temporary-pass-1234', mfaCode: totp(secret) })).status, 200);
+    const kiran = W.pending; const id = await idOf(kiran);
+    for (const m of TRAINING) await kiran.call('POST', '/volunteer/training', { moduleId: m });
+    await kiran.call('POST', '/volunteer/verification', { contactPhone: '+91 90000 00000', area: 'Kurnool' });
+    const list = await op.call('GET', '/admin/volunteers');
+    assert.equal(list.status, 200); assert.ok(list.body.items.some((v) => v.userId === id && v.verificationStatus === 'PENDING'));
+    assert.equal((await op.call('POST', `/admin/volunteers/${id}/schedule-call`, { scheduledAt: new Date(Date.now() + 3600e3).toISOString() })).status, 200);
+    // The Aadhaar checklist is still required, whoever approves
+    assert.equal((await op.call('POST', `/admin/volunteers/${id}/review`, { decision: 'APPROVE', checklist: {} })).body.error.code, 'CHECKLIST_REQUIRED');
+    const ap = await op.call('POST', `/admin/volunteers/${id}/review`, { decision: 'APPROVE', checklist: { aadhaarFrontSeen: true, aadhaarBackSeen: true, faceMatches: true, last4: '4321' } });
+    assert.equal(ap.status, 200); assert.equal(ap.body.verificationStatus, 'VERIFIED');
+    const su = await op.call('POST', `/admin/volunteers/${id}/review`, { decision: 'SUSPEND', reason: 'Two no-shows this week' });
+    assert.equal(su.status, 200); assert.equal(su.body.suspended, true);
+    assert.equal((await op.call('POST', `/admin/volunteers/${id}/review`, { decision: 'REINSTATE', reason: 'Spoke to them, all fine' })).body.suspended, false);
+    const opId = S.app.store.db.users.find((u) => u.email === 'op4@test.betibachao.app').id;
+    assert.ok(S.app.store.db.audit.some((e) => e.action === 'VOLUNTEER_REVIEW' && e.actorId === opId && e.meta?.decision === 'SUSPEND'), 'operator decisions are audited under their own name');
+    // Reject a fresh applicant
+    const n = client(S.base); await n.register('Nisha', 'nisha@test.betibachao.app', 'volunteer'); const nid = await idOf(n);
+    for (const m of TRAINING) await n.call('POST', '/volunteer/training', { moduleId: m });
+    await n.call('POST', '/volunteer/verification', { contactPhone: '+91 90000 11111', area: 'Kurnool' });
+    assert.equal((await op.call('POST', `/admin/volunteers/${nid}/review`, { decision: 'REJECT', reason: 'Did not join the call twice' })).body.verificationStatus, 'REJECTED');
+    // Still not allowed: volunteers and women
+    assert.equal((await W.asha.call('GET', '/admin/volunteers')).status, 403);
+    assert.equal((await W.user.call('POST', `/admin/volunteers/${nid}/review`, { decision: 'APPROVE', checklist: { aadhaarFrontSeen: true, aadhaarBackSeen: true, faceMatches: true } })).status, 403);
   } finally { S.app.server.close(); }
 });

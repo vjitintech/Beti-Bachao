@@ -112,12 +112,14 @@ test('VAPT retest: L2–L6 and I1', async () => {
     assert.ok(m.token);
     const ev = await withTimeout(fetch(S.base + '/events?access_token=' + m.token).then((r) => ({ status: r.status })));
     assert.equal(ev.status, 401);
-    // I1: operators no longer read admin settings, integrations, the volunteer list or abuse reports
+    // I1: operators don't read admin settings, integrations or abuse reports. They do see the volunteer
+    // list, because operators verify volunteers too (owner's decision, Dec 2026).
     await W.admin.call('POST', '/admin/staff', { displayName: 'Op', email: 'op2@test.betibachao.app', role: 'operator', password: 'temporary-pass-1234' });
     const op = client(S.base);
     const secret = (await op.call('POST', '/auth/login', { email: 'op2@test.betibachao.app', password: 'temporary-pass-1234' })).body.mfaEnroll.secret;
     assert.equal((await op.call('POST', '/auth/login', { email: 'op2@test.betibachao.app', password: 'temporary-pass-1234', mfaCode: totp(secret) })).status, 200);
-    for (const p of ['/admin/config', '/admin/integrations', '/admin/volunteers', '/admin/abuse-reports']) assert.equal((await op.call('GET', p)).status, 403, p);
+    for (const p of ['/admin/config', '/admin/integrations', '/admin/abuse-reports']) assert.equal((await op.call('GET', p)).status, 403, p);
+    assert.equal((await op.call('GET', '/admin/volunteers')).status, 200);
     assert.equal((await op.call('GET', '/operator/incidents')).status, 200);
   } finally { S.app.server.close(); }
 });
