@@ -1,6 +1,6 @@
 // Community screens: programs & events (free or paid), Money-Hunt (volunteer + admin),
 // offers & promotions, sponsors, partner submissions, Discord link, admin community tab.
-import { readPhoto, BADGE_QUESTIONS, BUDDY_SKILL_LABELS } from './care-ui.js?v=my1thl90';
+import { readPhoto, BADGE_QUESTIONS, BUDDY_SKILL_LABELS } from './care-ui.js?v=my1v4z1j';
 
 export function initCommunity(c) {
   const { st, esc, toast, modal, showErr, go, render, geo, shell, pretty } = c;
@@ -17,10 +17,10 @@ export function initCommunity(c) {
   async function discordCard() {
     try {
       const r = await api().req('GET', '/community/volunteer');
-      if (!r.discordUrl) return '';
+      if (!r.discordUrl && !r.telegramUrl) return '';
       return `<section class="card community-card"><h2>💬 Join the volunteer community</h2>
-        <p class="small">Meet other Beti Bachao volunteers on Discord: training tips, meets, Money-Hunt news. Never share any woman's name, location, photo or incident there.</p>
-        <a class="btn btn-secondary" href="${esc(r.discordUrl)}" target="_blank" rel="noopener">Open Discord</a></section>`;
+        <p class="small">${r.telegramUrl ? 'Join our <b>Telegram channel</b> for announcements, training reminders and Money-Hunt news. ' : ''}${r.discordUrl ? 'Meet other verified volunteers on <b>Discord</b>: training tips and meets. ' : 'Once you are verified, you can also join the volunteer Discord. '}Never share any woman's name, location, photo or incident there.</p>
+        <div class="row">${r.telegramUrl ? `<a class="btn btn-primary" href="${esc(r.telegramUrl)}" target="_blank" rel="noopener">✈️ Join Telegram</a>` : ''}${r.discordUrl ? `<a class="btn btn-secondary" href="${esc(r.discordUrl)}" target="_blank" rel="noopener">Open Discord</a>` : ''}</div></section>`;
     } catch { return ''; }
   }
   const volunteerLinks = () => `<nav class="tool-grid community-links" aria-label="Community">
@@ -264,7 +264,7 @@ export function initCommunity(c) {
   }
   async function adminSettings() {
     const r = await api().req('GET', '/admin/community');
-    return `<form class="card form" data-form="community-settings"><h2>Volunteer Discord</h2><p class="small">Shown only to verified volunteers. Turn on Discord's verification level and role screening on the server too — an invite link can be passed on.</p><label>Invite link<input name="discordUrl" value="${esc(r.discordUrl || '')}" placeholder="https://discord.gg/…"></label><button class="btn btn-primary">Save</button></form>`;
+    return `<form class="card form" data-form="community-settings"><h2>Volunteer Discord &amp; Telegram</h2><p class="small">Telegram is suggested to every volunteer from registration; Discord only to verified volunteers. Turn on Discord's verification level and role screening on the server too — an invite link can be passed on. Leave a field empty to hide it.</p><label>Discord invite link<input name="discordUrl" value="${esc(r.discordUrl || '')}" placeholder="https://discord.gg/…"></label><label>Telegram channel link<input name="telegramUrl" value="${esc(r.telegramUrl || '')}" placeholder="https://t.me/…"></label><button class="btn btn-primary">Save</button></form>`;
   }
 
   // Social media kit: a square thank-you image + caption, made on the admin's phone.
@@ -380,7 +380,7 @@ export function initCommunity(c) {
         toast('Saved — the volunteer has been told', 'ok'); reload();
       } catch (e) { quiet(e); } finally { busy(f, false); }
     },
-    async 'community-settings'(f) { try { await api().req('PATCH', '/admin/community', { discordUrl: f.discordUrl.value }); toast('Saved', 'ok'); } catch (e) { quiet(e); } },
+    async 'community-settings'(f) { try { await api().req('PATCH', '/admin/community', { discordUrl: f.discordUrl.value, telegramUrl: f.telegramUrl.value }); toast('Saved', 'ok'); } catch (e) { quiet(e); } },
   };
   const changes = {
     async 'skill-toggle'(el) {

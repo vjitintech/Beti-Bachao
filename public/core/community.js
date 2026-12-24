@@ -4,7 +4,7 @@
 // Money-Hunt drill isolation: a drill is an incident with `drill` set. engine.js / protect.js
 // check isDrill() so a drill never texts family, never calls or texts police, never dials 112,
 // and never re-alerts operators. Volunteer views never carry the drill marker, so it looks real.
-import { haversineKm, isValidLatLng } from './geo.js?v=my1thl90';
+import { haversineKm, isValidLatLng } from './geo.js?v=my1v4z1j';
 
 export const COMMUNITY = Object.freeze({
   DRILL_MAX_MIN: 30,
@@ -27,11 +27,20 @@ const seesAudience = (aud, role) => aud === 'BOTH' || aud === roleAudience(role)
 
 export const communityMethods = {
   isDrill(inc) { return !!inc?.drill; },
-  community() { return (this.db.community ||= { discordUrl: 'https://discord.gg/ZNVagp3QGf' }); },
+  community() {
+    const c = (this.db.community ||= { discordUrl: 'https://discord.gg/ZNVagp3QGf' });
+    if (!('telegramUrl' in c)) c.telegramUrl = 'https://t.me/+TeP2cIxhK7pkYzI1'; // volunteer Telegram channel (Dec 2026)
+    return c;
+  },
 
-  // ---------------- Discord ----------------
-  setCommunitySettings(actor, { discordUrl } = {}) {
+  // ---------------- Discord & Telegram ----------------
+  setCommunitySettings(actor, { discordUrl, telegramUrl } = {}) {
     const a = this.requireRole(actor, 'admin');
+    if (telegramUrl !== undefined) {
+      const u = url(telegramUrl);
+      if (telegramUrl && !/^https:\/\/t\.me\//.test(u)) this.fail(400, 'INVALID_URL', 'Use a t.me Telegram invite link');
+      this.community().telegramUrl = u || null;
+    }
     if (discordUrl !== undefined) {
       const u = url(discordUrl);
       if (discordUrl && !/^https:\/\/(discord\.gg|discord\.com)\//.test(u)) this.fail(400, 'INVALID_URL', 'Use a discord.gg or discord.com invite link');
@@ -44,7 +53,8 @@ export const communityMethods = {
     const u = this.requireRole(actor, 'volunteer');
     const v = this.vol(u.id);
     const ok = v && v.verificationStatus === 'VERIFIED' && !v.suspendedReason;
-    return { discordUrl: ok ? this.community().discordUrl || null : null, verified: !!ok };
+    // Telegram (announcements) is suggested to every volunteer from registration; Discord (chat) only once verified.
+    return { discordUrl: ok ? this.community().discordUrl || null : null, telegramUrl: v && !v.suspendedReason ? this.community().telegramUrl || null : null, verified: !!ok };
   },
 
   // ---------------- Programs & events ----------------

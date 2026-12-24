@@ -239,6 +239,14 @@ test('Programs: audiences, RSVP, paid task → approve → paid; Discord for ver
     // Discord: verified only.
     assert.equal((await W.asha.call('GET', '/community/volunteer')).body.discordUrl, 'https://discord.gg/ZNVagp3QGf');
     assert.equal((await W.pending.call('GET', '/community/volunteer')).body.discordUrl, null);
+    // Telegram is suggested from registration (not yet verified too); Discord stays verified-only
+    assert.equal((await W.pending.call('GET', '/community/volunteer')).body.telegramUrl, 'https://t.me/+TeP2cIxhK7pkYzI1');
+    assert.equal((await W.asha.call('GET', '/community/volunteer')).body.telegramUrl, 'https://t.me/+TeP2cIxhK7pkYzI1');
+    assert.equal((await W.user.call('GET', '/community/volunteer')).status, 403);
+    assert.equal((await W.admin.call('PATCH', '/admin/community', { telegramUrl: 'https://evil.example/x' })).body.error.code, 'INVALID_URL');
+    await W.admin.call('PATCH', '/admin/community', { telegramUrl: '' });
+    assert.equal((await W.pending.call('GET', '/community/volunteer')).body.telegramUrl, null);
+    await W.admin.call('PATCH', '/admin/community', { telegramUrl: 'https://t.me/+TeP2cIxhK7pkYzI1' });
     assert.equal((await W.admin.call('PATCH', '/admin/community', { discordUrl: 'https://evil.example/x' })).body.error.code, 'INVALID_URL');
     assert.equal((await fetch(`${S.base}/public/programs`).then((r) => r.json())).items[0].venue !== undefined, true);
   } finally { close(S); }

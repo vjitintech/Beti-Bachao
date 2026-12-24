@@ -1,16 +1,16 @@
-import { createApi, uuid } from './api.js?v=my1thl90';
-import { t, setLang, detectLang, LANGS, lang, sosWords, speechLang, ownSosWords, sosVoiceLang } from './i18n.js?v=my1thl90';
-import { esc, $, $$, toast, modal, fmtTime, ago, radarSvg, ppiSvg, ppiTable, niceRange, stepRange } from './ui.js?v=my1thl90';
-import { liveMapHtml, syncMaps, animateMaps, recentre } from './livemap.js?v=my1thl90';
-import { geo, battery, keepAwake, vibrate, siren, ringer, shake, voice, recorder, contacts, mapsLink, smsHref, whatsappHref, nativeShare, safeWalk, prefs, store } from './safety.js?v=my1thl90';
-import { TRAINING_MODULES } from '../core/engine.js?v=my1thl90';
-import { isNative, platform, native, serverUrl, setServerUrl } from './native.js?v=my1thl90';
-import { initProtect } from './protect-ui.js?v=my1thl90';
-import { initKhoj } from './khoj-ui.js?v=my1thl90';
-import { initCare } from './care-ui.js?v=my1thl90';
-import { initCommunity } from './community-ui.js?v=my1thl90';
-import { a11y, announce, speakStatus } from './a11y.js?v=my1thl90';
-import { phoneInput, readPhone, guessCountry, bindPhoneFields } from './phone.js?v=my1thl90';
+import { createApi, uuid } from './api.js?v=my1v4z1j';
+import { t, setLang, detectLang, LANGS, lang, sosWords, speechLang, ownSosWords, sosVoiceLang } from './i18n.js?v=my1v4z1j';
+import { esc, $, $$, toast, modal, fmtTime, ago, radarSvg, ppiSvg, ppiTable, niceRange, stepRange } from './ui.js?v=my1v4z1j';
+import { liveMapHtml, syncMaps, animateMaps, recentre } from './livemap.js?v=my1v4z1j';
+import { geo, battery, keepAwake, vibrate, siren, ringer, shake, voice, recorder, contacts, mapsLink, smsHref, whatsappHref, nativeShare, safeWalk, prefs, store } from './safety.js?v=my1v4z1j';
+import { TRAINING_MODULES } from '../core/engine.js?v=my1v4z1j';
+import { isNative, platform, native, serverUrl, setServerUrl } from './native.js?v=my1v4z1j';
+import { initProtect } from './protect-ui.js?v=my1v4z1j';
+import { initKhoj } from './khoj-ui.js?v=my1v4z1j';
+import { initCare } from './care-ui.js?v=my1v4z1j';
+import { initCommunity } from './community-ui.js?v=my1v4z1j';
+import { a11y, announce, speakStatus } from './a11y.js?v=my1v4z1j';
+import { phoneInput, readPhone, guessCountry, bindPhoneFields } from './phone.js?v=my1v4z1j';
 let P = null; // autonomous-protection screens (protect-ui.js), set up in boot()
 let K = null; // Khoj missing-child screens (khoj-ui.js)
 let CARE = null; // Safe Spots, Safe Wait, Report with a Buddy (care-ui.js)
@@ -836,7 +836,7 @@ const CONDUCT = [
   'You are accountable for your status, arrival and handover.',
 ];
 
-function viewVolunteerOnboarding(prof) {
+function viewVolunteerOnboarding(prof, community = '') {
   // After "Retrain", the old request and call no longer count: training again, then a new request and call.
   const ver = prof.verificationStatus === 'RETRAIN' ? null : prof.verification;
   const trained = prof.trainingCompleted.length >= prof.trainingModules.length;
@@ -855,6 +855,7 @@ function viewVolunteerOnboarding(prof) {
           <a class="btn btn-primary" href="${esc(call.roomUrl)}" target="_blank" rel="noopener">📹 Join video call</a>` : '<p class="small muted">Waiting for the admin to book a time. You will get a notification and SMS.</p>')}
       ${step(4, prof.approved, 'Admin approval', prof.approved ? '' : '<p class="small muted">After the call, the admin approves your account. Then you can go on duty.</p>')}
     </ol>
+    ${community}
     ${CARE.badgeForm(prof)}
     <details class="card" data-keep="conduct"><summary>Volunteer Code of Conduct</summary><ol>${CONDUCT.map((c) => `<li>${esc(c)}</li>`).join('')}</ol></details>`);
 }
@@ -863,7 +864,7 @@ async function viewVolunteer() {
   let prof, alerts = [];
   try { prof = await st.api.volunteerProfile(); } catch (e) { return failView(e); }
   st.volProf = prof;
-  if (!prof.approved) { if (native.available()) native.stopSafety(); return viewVolunteerOnboarding(prof); }
+  if (!prof.approved) { if (native.available()) native.stopSafety(); return viewVolunteerOnboarding(prof, await COM.discordCard()); }
   try { alerts = (await st.api.volunteerAlerts()).items; } catch (e) { return failView(e); }
   const el = prof.eligibility;
   const check = (ok, label) => `<li class="${ok ? 'ok' : 'no'}">${ok ? '✅' : '⬜'} ${esc(label)}</li>`;
