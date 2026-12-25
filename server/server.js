@@ -95,6 +95,7 @@ const originFromHost = !env.PUBLIC_URL && !env.RENDER_EXTERNAL_URL && env.RENDER
     UNASSIGNED_BY_OPERATOR: () => ({ title: 'You were stood down by an operator', body: 'Another responder has been assigned.', url: '#/volunteer', tag: 'stand-down' }),
     VERIFICATION_CALL: (n) => ({ title: '📹 Verification video call booked', body: `Join from the app at ${new Date(n.meta?.scheduledAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}. Keep your Aadhaar card ready.`, url: '#/volunteer', tag: 'verify' }),
     VERIFICATION_RESULT: (n) => ({ title: n.meta?.decision === 'APPROVE' ? '✅ You are an approved Beti Bachao volunteer' : n.meta?.decision === 'RETRAIN' ? '🎓 Please complete your volunteer training again' : 'Volunteer verification update', body: n.meta?.decision === 'APPROVE' ? 'Go on duty in the app to start receiving SOS alerts nearby.' : n.meta?.decision === 'RETRAIN' ? `${n.meta?.reason ? n.meta.reason + ' ' : ''}Open the app and complete every training module again.` : 'Open the app for details.', url: '#/volunteer', tag: 'verify' }),
+    MODE_SWITCHED: (n) => ({ title: n.meta?.mode === 'volunteer' ? '🤝 You are in Volunteer mode' : '🛡️ You are in Safety mode', body: n.meta?.auto ? 'You pressed SOS, so we switched you to Safety mode and took you off volunteer duty.' : n.meta?.mode === 'volunteer' ? 'Your own SOS still works: tap My SOS, shake, or use the power button.' : 'You will not get volunteer alerts until you switch back.', url: n.meta?.mode === 'volunteer' ? '#/volunteer' : '#/home', tag: 'mode' }),
     DUTY_RECHECK: (n) => ({ title: 'You are now off duty', body: `Your ${n.meta?.hours || 8}-hour duty period ended. Go on duty again only when you are sober, alert and fit to respond.`, url: '#/volunteer', tag: 'duty' }),
     POLICE_CONNECTED: (n) => ({ title: '🚓 Calling the police for you', body: n.meta?.station ? `Your phone is calling ${n.meta.station} (${n.meta.phone}). They also got your live location.` : `Your phone is calling ${n.meta?.phone || '112'} now.`, url: n.incidentId ? `#/incident/${n.incidentId}` : '#/home', tag: 'police-' + n.incidentId, urgent: true, callNumber: n.meta?.callNumber || '' }),
     EVIDENCE: (n) => ({ title: '🎙️ SOS evidence received', body: `A ${n.meta?.durationSec || 15}-second ${n.meta?.kind || 'audio'} recording was added to an SOS. Open the operations console.`, url: '#/ops', tag: 'evidence-' + n.incidentId }),
@@ -439,7 +440,7 @@ const originFromHost = !env.PUBLIC_URL && !env.RENDER_EXTERNAL_URL && env.RENDER
     }
     return req.socket.remoteAddress || 'unknown';
   };
-  const meView = (u) => ({ id: u.id, displayName: u.displayName, email: u.email, phone: u.phone || null, role: u.role, countryCode: u.countryCode, hasPins: !!u.pins, hasDuressPin: !!u.pins?.duress, mustChangePassword: !!u.mustChangePassword });
+  const meView = (u) => ({ id: u.id, displayName: u.displayName, email: u.email, phone: u.phone || null, role: u.role, countryCode: u.countryCode, hasPins: !!u.pins, hasDuressPin: !!u.pins?.duress, mustChangePassword: !!u.mustChangePassword, dual: !!u.dual });
 
   // ---------- routes ----------
   const routes = [];
@@ -556,6 +557,8 @@ const originFromHost = !env.PUBLIC_URL && !env.RENDER_EXTERNAL_URL && env.RENDER
     return { ok: true };
   });
   route('GET', '/me', ({ actor }) => ({ user: meView(engine.user(actor.id)) }));
+  route('POST', '/me/roles', ({ actor, body }) => engine.addSecondRole(actor, body), { limit: [10, 3600e3] });
+  route('POST', '/me/mode', ({ actor, body }) => engine.switchMode(actor, body), { limit: [60, 3600e3] });
   route('PATCH', '/me/pins', ({ actor, body }) => engine.setPins(actor, body), { limit: [10, 3600e3] });
   route('GET', '/me/incidents', ({ actor }) => ({ items: engine.myIncidents(actor) }));
   route('GET', '/me/export', ({ actor }) => engine.exportMyData(actor));

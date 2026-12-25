@@ -15,13 +15,13 @@
 //   • escalation adapter is SIMULATED until a real integration is approved
 //   • append-only, hash-chained audit log
 
-import { haversineKm, isValidLatLng, approxPoint, distanceBand, approxEtaMinutes, impliedSpeedKmh, bearingDeg } from './geo.js?v=my1v4z1j';
-import { DEFAULT_CONFIG, COUNTRIES, validateConfig } from './config.js?v=my1v4z1j';
-import { protectMethods, duplicateIn, phoneKey } from './protect.js?v=my1v4z1j';
-import { toE164, dialInfo } from './dial.js?v=my1v4z1j';
-import { khojMethods } from './khoj.js?v=my1v4z1j';
-import { careMethods } from './care.js?v=my1v4z1j';
-import { communityMethods } from './community.js?v=my1v4z1j';
+import { haversineKm, isValidLatLng, approxPoint, distanceBand, approxEtaMinutes, impliedSpeedKmh, bearingDeg } from './geo.js?v=my2sz0gl';
+import { DEFAULT_CONFIG, COUNTRIES, validateConfig } from './config.js?v=my2sz0gl';
+import { protectMethods, duplicateIn, phoneKey } from './protect.js?v=my2sz0gl';
+import { toE164, dialInfo } from './dial.js?v=my2sz0gl';
+import { khojMethods } from './khoj.js?v=my2sz0gl';
+import { careMethods } from './care.js?v=my2sz0gl';
+import { communityMethods } from './community.js?v=my2sz0gl';
 
 export const S = Object.freeze({
   CREATED: 'CREATED',
@@ -296,6 +296,7 @@ export class Engine {
     const u = this.user(v.userId);
     const reasons = [];
     if (!u || u.status !== 'ACTIVE') reasons.push('account inactive');
+    else if (u.role !== 'volunteer') reasons.push('in safety mode');
     if (v.suspendedReason) reasons.push('suspended');
     if (v.verificationStatus !== 'VERIFIED') reasons.push('not verified');
     else if (v.verificationExpiresAt && Date.parse(v.verificationExpiresAt) < now) reasons.push('verification expired');
@@ -443,6 +444,8 @@ export class Engine {
 
   // ---------- incidents ----------
   createIncident(actor, { idempotencyKey, location = null, severity = 'NORMAL', trigger = 'button', silent = false, battery = null, note = null, deviceSmsSent = false, deviceSmsNumbers = null, shareToken = null } = {}) {
+    const me = actor && this.user(actor.id);
+    if (me && me.dual && me.role === 'volunteer' && me.status === 'ACTIVE') this.applyMode(me, 'user', 'sos'); // her SOS always works
     const u = this.requireRole(actor, 'user');
     if (!idempotencyKey || typeof idempotencyKey !== 'string' || idempotencyKey.length > 100) fail(400, 'IDEMPOTENCY_KEY_REQUIRED');
     const dup = this.db.incidents.find((i) => i.requesterId === u.id && i.idempotencyKey === idempotencyKey);
@@ -1229,7 +1232,7 @@ export class Engine {
       }
       const v = this.vol(u.id);
       rows.push({ id: u.id, displayName: u.displayName, email: u.email, phone: u.phone, role: u.role, status: u.status, countryCode: u.countryCode || null,
-        createdAt: u.createdAt || null, places: (u.places || []).map((p) => p.label).slice(0, 4), volunteer: v ? { approved: v.verificationStatus === 'VERIFIED' && !v.suspendedReason, onDuty: !!v.available, verification: v.verificationStatus } : null, where });
+        createdAt: u.createdAt || null, dual: !!u.dual, places: (u.places || []).map((p) => p.label).slice(0, 4), volunteer: v ? { approved: v.verificationStatus === 'VERIFIED' && !v.suspendedReason, onDuty: !!v.available, verification: v.verificationStatus } : null, where });
     }
     rows.sort((a, b) => (a.where && b.where ? a.where.distanceKm - b.where.distanceKm : a.displayName.localeCompare(b.displayName)));
     return rows.slice(0, 100);
@@ -1295,6 +1298,58 @@ export class Engine {
     this.audit(a.id, 'AUDIT_LOG_VIEWED', 'audit', 'all');
     const list = this.db.audit.slice().reverse();
     return { total: list.length, items: list.slice(offset, offset + Math.min(limit, 500)), chain: this.verifyAuditChain() };
+  }
+
+  // ---------- one account, two modes (Dec 2026) ----------
+  // A woman with a safety account can also become a volunteer (and a volunteer can turn on the safety
+  // features) with the same email, phone and login. u.dual marks such accounts; u.role is the mode she
+  // is in right now, so every existing role check keeps working. Her SOS is never switched off: in
+  // Volunteer mode it switches her back to Safety mode and takes her off duty (createIncident).
+  addSecondRole(actor, { as } = {}) {
+    const u = this.requireRole(actor, 'user', 'volunteer');
+    if (u.dual) fail(409, 'ALREADY_BOTH', 'You already have both a safety and a volunteer profile');
+    if (as !== (u.role === 'user' ? 'volunteer' : 'user')) fail(400, 'INVALID_ROLE', 'Choose the role you do not have yet');
+    if (as === 'volunteer' && !this.vol(u.id)) {
+      this.db.volunteers.push({ userId: u.id, available: false, trainingCompleted: [], verificationStatus: 'NOT_STARTED', verificationExpiresAt: null, capabilities: ['escort', 'first-aid-basic'], lastLocation: null, rating: null, suspendedReason: null });
+    }
+    u.dual = true; u.prefs ||= { serverSms: true }; u.contacts ||= [];
+    this.audit(u.id, 'ROLE_ADDED', 'user', u.id, as);
+    return this.modeView(u);
+  }
+
+  modeView(u) { return { dual: !!u.dual, mode: u.role, volunteer: this.vol(u.id) ? { verificationStatus: this.vol(u.id).verificationStatus, available: !!this.vol(u.id).available } : null }; }
+
+  switchMode(actor, { mode } = {}) {
+    const u = this.requireRole(actor, 'user', 'volunteer');
+    if (!u.dual) fail(403, 'NOT_DUAL', 'Add the other role in Settings first');
+    if (!['user', 'volunteer'].includes(mode)) fail(400, 'INVALID_MODE');
+    if (mode === u.role) return this.modeView(u);
+    if (mode === 'volunteer') {
+      // Not while she herself needs help
+      if (this.db.incidents.some((i) => i.requesterId === u.id && this.isOpen(i))) fail(409, 'SOS_ACTIVE', 'Your own SOS is still open. Close it first.');
+      if ((this.db.trips || []).some((t) => t.userId === u.id && t.status === 'ACTIVE')) fail(409, 'TRIP_ACTIVE', 'End your trip first, then switch to Volunteer mode.');
+      if ((this.db.waits || []).some((w) => w.userId === u.id && w.status === 'ACTIVE')) fail(409, 'WAIT_ACTIVE', 'End your Safe Wait first, then switch to Volunteer mode.');
+    } else {
+      const busy = this.db.assignments.some((a) => a.volunteerId === u.id && ACTIVE_ASG.has(a.status));
+      if (busy) fail(409, 'ACTIVE_RESPONSE', 'You are responding to an SOS. Tap "Unable to help" first so another volunteer is found.');
+    }
+    this.applyMode(u, mode, 'switch');
+    return this.modeView(u);
+  }
+
+  applyMode(u, mode, why) {
+    const v = this.vol(u.id);
+    if (mode === 'user' && v) {
+      v.available = false;
+      for (const asg of this.db.assignments.filter((x) => x.volunteerId === u.id && ACTIVE_ASG.has(x.status))) {
+        asg.status = 'CANCELLED'; asg.cancellationReason = why === 'sos' ? 'volunteer raised her own SOS' : 'volunteer switched to Safety mode'; asg.cancelledAt = this.iso();
+        this.onResponderLost(this.incident(asg.incidentId), u.id, why === 'sos' ? 'Responder needs help herself' : 'Responder switched off');
+      }
+    }
+    u.role = mode;
+    this.audit(u.id, why === 'sos' ? 'MODE_AUTO_SWITCH_SOS' : 'MODE_SWITCHED', 'user', u.id, mode);
+    // No notification when her SOS did it: a pop-up could alert someone holding her phone (duress).
+    if (why !== 'sos') this.notify(null, u.id, 'MODE_SWITCHED', { mode });
   }
 
   // Data-subject rights: export and delete own data (requester).

@@ -1,16 +1,16 @@
-import { createApi, uuid } from './api.js?v=my1v4z1j';
-import { t, setLang, detectLang, LANGS, lang, sosWords, speechLang, ownSosWords, sosVoiceLang } from './i18n.js?v=my1v4z1j';
-import { esc, $, $$, toast, modal, fmtTime, ago, radarSvg, ppiSvg, ppiTable, niceRange, stepRange } from './ui.js?v=my1v4z1j';
-import { liveMapHtml, syncMaps, animateMaps, recentre } from './livemap.js?v=my1v4z1j';
-import { geo, battery, keepAwake, vibrate, siren, ringer, shake, voice, recorder, contacts, mapsLink, smsHref, whatsappHref, nativeShare, safeWalk, prefs, store } from './safety.js?v=my1v4z1j';
-import { TRAINING_MODULES } from '../core/engine.js?v=my1v4z1j';
-import { isNative, platform, native, serverUrl, setServerUrl } from './native.js?v=my1v4z1j';
-import { initProtect } from './protect-ui.js?v=my1v4z1j';
-import { initKhoj } from './khoj-ui.js?v=my1v4z1j';
-import { initCare } from './care-ui.js?v=my1v4z1j';
-import { initCommunity } from './community-ui.js?v=my1v4z1j';
-import { a11y, announce, speakStatus } from './a11y.js?v=my1v4z1j';
-import { phoneInput, readPhone, guessCountry, bindPhoneFields } from './phone.js?v=my1v4z1j';
+import { createApi, uuid } from './api.js?v=my2sz0gl';
+import { t, setLang, detectLang, LANGS, lang, sosWords, speechLang, ownSosWords, sosVoiceLang } from './i18n.js?v=my2sz0gl';
+import { esc, $, $$, toast, modal, fmtTime, ago, radarSvg, ppiSvg, ppiTable, niceRange, stepRange } from './ui.js?v=my2sz0gl';
+import { liveMapHtml, syncMaps, animateMaps, recentre } from './livemap.js?v=my2sz0gl';
+import { geo, battery, keepAwake, vibrate, siren, ringer, shake, voice, recorder, contacts, mapsLink, smsHref, whatsappHref, nativeShare, safeWalk, prefs, store } from './safety.js?v=my2sz0gl';
+import { TRAINING_MODULES } from '../core/engine.js?v=my2sz0gl';
+import { isNative, platform, native, serverUrl, setServerUrl } from './native.js?v=my2sz0gl';
+import { initProtect } from './protect-ui.js?v=my2sz0gl';
+import { initKhoj } from './khoj-ui.js?v=my2sz0gl';
+import { initCare } from './care-ui.js?v=my2sz0gl';
+import { initCommunity } from './community-ui.js?v=my2sz0gl';
+import { a11y, announce, speakStatus } from './a11y.js?v=my2sz0gl';
+import { phoneInput, readPhone, guessCountry, bindPhoneFields } from './phone.js?v=my2sz0gl';
 let P = null; // autonomous-protection screens (protect-ui.js), set up in boot()
 let K = null; // Khoj missing-child screens (khoj-ui.js)
 let CARE = null; // Safe Spots, Safe Wait, Report with a Buddy (care-ui.js)
@@ -181,6 +181,14 @@ function emergencyBar() {
   </div>`;
 }
 
+// Accounts with both a safety and a volunteer profile: always show which mode she is in, and keep her
+// own SOS one tap away in Volunteer mode (it switches her back to Safety mode, see engine.createIncident).
+function modeBar(role, nav) {
+  const vol = role === 'volunteer';
+  return `<div class="mode-bar ${vol ? 'mode-vol' : 'mode-safe'}" role="status"><span>${vol ? '🤝 You are in <b>Volunteer mode</b>' : '🛡️ You are in <b>Safety mode</b>'}</span>
+    <button class="btn btn-sm mode-switch" data-act="switch-mode" data-to="${vol ? 'user' : 'volunteer'}">Switch to ${vol ? 'Safety' : 'Volunteer'} mode</button></div>
+    ${vol && nav ? `<button class="my-sos" data-act="my-sos" aria-label="Send SOS for myself">🆘<span>My SOS</span></button>` : ''}`;
+}
 function shell(content, { nav = true } = {}) {
   const role = st.me?.role;
   const links = {
@@ -200,6 +208,7 @@ function shell(content, { nav = true } = {}) {
         ${role ? `<button class="btn btn-ghost btn-sm" data-act="logout">${esc(t('logout'))}</button>` : `<a class="btn btn-ghost btn-sm" href="#/login">${esc(t('login'))}</a>`}
       </div>
     </header>
+    ${st.me?.dual && ['user', 'volunteer'].includes(role) ? modeBar(role, nav) : ''}
     ${st.offline ? `<div class="offline-banner" role="alert"><b>No connection to Beti Bachao.</b> Your SOS will be sent as soon as you're back online. In danger, call ${esc(country().emergency)} now.</div>` : ''}
     <main id="main" tabindex="-1">${content}</main>
     ${nav && links.length ? `<nav class="bottom-nav" aria-label="Primary">${links.map(([h, i, l]) => `<a href="${h}" class="${cur === h ? 'active' : ''}" ${cur === h ? 'aria-current="page"' : ''}><span aria-hidden="true">${i}</span>${esc(l)}</a>`).join('')}</nav>` : ''}
@@ -382,6 +391,7 @@ function viewRegister(params) {
         <fieldset><legend>I am joining as</legend>
           <label class="radio"><input type="radio" name="role" value="user" ${asVol ? '' : 'checked'}> ${esc(t('need_safety'))}</label>
           <label class="radio"><input type="radio" name="role" value="volunteer" ${asVol ? 'checked' : ''}> ${esc(t('want_volunteer'))} (identity check + training required)</label>
+          <small class="muted">Want both? Pick one now. Later, in Settings, add the other with the same email and number.</small>
         </fieldset>
         <label>Country (sets emergency number and police rules)<select name="countryCode">${Object.entries(st.cfg.countries).map(([c, v]) => `<option value="${c}" ${c === regCountry() ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>
         <label class="switch"><input type="checkbox" name="consent" required> I agree that when I raise an SOS my live location is shared with verified volunteers who accept it and with Beti Bachao operators, and that this app does not automatically contact police or ambulance.</label>
@@ -485,7 +495,7 @@ function smsButtons() {
 async function syncNative() {
   if (!native.available() || !st.me) return;
   const p = prefs.get();
-  await native.configure({ serverUrl: serverUrl(), token: st.api.token, role: st.me.role, armed: !!p.armed, displayName: st.me.displayName,
+  await native.configure({ serverUrl: serverUrl(), token: st.api.token, role: st.me.dual ? 'user' : st.me.role, // her SOS triggers stay on in Volunteer mode armed: !!p.armed, displayName: st.me.displayName,
     contacts: contacts.list(), places: store.get('places', []), sms112: !!p.sms112, autoSms: p.autoSms !== false, shake: !!p.shake, powerButton: p.powerButton !== false,
     voice: !!p.voiceNative, keywords: sosWords(lang(), p.customSosWords || []), voiceLang: sosVoiceLang(p.customSosWords || []), autoEvidence: p.autoEvidence !== false, lang: lang(),
     message: sosMessage(null), emergencyNumber: country().emergency });
@@ -537,6 +547,7 @@ async function triggerSOS({ severity = 'HIGH', silent = false, trigger = 'button
   const body = { idempotencyKey: pending.key, location: loc, severity: pending.severity, trigger: pending.trigger, silent: pending.silent, battery: await battery(), deviceSmsSent, deviceSmsNumbers: deviceSmsSent ? deviceSmsNumbers : [], shareToken: pending.shareToken };
   try {
     const r = await st.api.createIncident(body);
+    if (st.me?.dual && st.me.role === 'volunteer') { st.me = { ...st.me, role: 'user' }; store.set('meCache', st.me); st.nativeMode = null; } // the server switched her to Safety mode
     store.set('pendingSos', null);
     store.set('lastIncident', r.incident.id);
     if (native.available()) native.startSafety('sos'); // background GPS even with the screen locked
@@ -813,8 +824,12 @@ async function viewSettings() {
     </section>
     <section class="card"><h2>📜 ${esc(t('history'))}</h2><ul class="history">${history.map((h) => `<li><a href="#/incident/${esc(h.id)}">${esc(new Date(h.createdAt).toLocaleString())}</a> — ${esc(pretty(h.status))}</li>`).join('') || '<li class="muted">No SOS yet.</li>'}</ul></section>` : ''}
     ${versionCard()}
+    ${['user', 'volunteer'].includes(me.role) ? `<section class="card"><h2>${me.dual ? '🔁 Safety and volunteer' : me.role === 'user' ? '🤝 Also join as a volunteer' : '🛡️ Also use the safety features'}</h2>
+      ${me.dual ? '<p class="small">You have both a safety and a volunteer profile on this login. Use the switch at the top of the screen to change mode. Your own SOS works in both modes.</p>'
+        : me.role === 'user' ? '<p class="small">Help other women nearby, with the same email, number and login. You keep your SOS and switch between Safety mode and Volunteer mode.</p><button class="btn btn-secondary" data-act="add-role" data-as="volunteer">Also join as a volunteer</button>'
+        : '<p class="small">Get your own SOS, Track my travel, Safe Wait and Buddy on this login, and switch between Volunteer mode and Safety mode.</p><button class="btn btn-secondary" data-act="add-role" data-as="user">Also use the safety features</button>'}</section>` : ''}
     <section class="card"><h2>🛡️ ${esc(t('privacy'))}</h2>
-      <p class="muted">Signed in as ${esc(me.displayName)} (${esc(me.role)}).${window.BB_APP_BUILD ? ` · App ${esc(String(window.BB_APP_BUILD).replace(/\((\w{7})\w*\)/, '($1)'))}` : ''}${isNative ? ` · Server ${esc(serverUrl().replace(/^https?:\/\//, ''))} <a href="#/connect">Change</a>` : ''}</p>
+      <p class="muted">Signed in as ${esc(me.displayName)} (${esc(me.dual ? (me.role === 'volunteer' ? 'volunteer mode' : 'safety mode') : me.role)}).${window.BB_APP_BUILD ? ` · App ${esc(String(window.BB_APP_BUILD).replace(/\((\w{7})\w*\)/, '($1)'))}` : ''}${isNative ? ` · Server ${esc(serverUrl().replace(/^https?:\/\//, ''))} <a href="#/connect">Change</a>` : ''}</p>
       ${['user', 'volunteer'].includes(me.role) ? `<details data-keep="fix-details"><summary>Correct my details</summary><form data-form="profile" class="form"><label>Name<input name="displayName" required maxlength="60" autocomplete="name" value="${esc(me.displayName)}"></label><label>Mobile number<input name="phone" type="tel" required autocomplete="tel" value="${esc(me.phone || '')}"></label><label>Current password<input name="currentPassword" type="password" required autocomplete="current-password"></label><button class="btn btn-secondary">Save my details</button><p class="small muted">To change your email, write to betibachao24x7@gmail.com.</p></form></details>` : ''}
       ${window.BBAnalytics?.enabled ? `<p class="small">Usage analytics (Google Analytics, no personal details): <b>${window.BBAnalytics.choice() === 'yes' ? 'On' : 'Off'}</b> <button class="btn btn-ghost" data-act="analytics">${window.BBAnalytics.choice() === 'yes' ? 'Turn off' : 'Turn on'}</button></p>` : ''}
       <div class="row">${['user', 'volunteer'].includes(me.role) ? '<button class="btn btn-ghost" data-act="export">Download my data</button><button class="btn btn-ghost danger-text" data-act="delete-account">Delete my account</button>' : ''}<button class="btn btn-ghost" data-act="report-abuse">Report a concern</button></div>
@@ -1106,7 +1121,7 @@ async function viewAdmin() {
         <div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Name</th><th>Phone</th><th>Role · status</th><th>Location</th><th></th></tr></thead><tbody>${(res || []).map((u) => `<tr>
           <td><b>${esc(u.displayName)}</b><br><small class="muted">${esc(u.email)}</small></td>
           <td>${esc(u.phone || '—')}</td>
-          <td>${esc(u.role)}${u.volunteer ? ` <small>(${u.volunteer.approved ? 'approved' : esc(pretty(u.volunteer.verification || 'pending'))}${u.volunteer.onDuty ? ', on duty' : ''})</small>` : ''}<br><span class="badge ${u.status === 'ACTIVE' ? 'badge-ok' : 'badge-danger'}">${esc(u.status)}</span></td>
+          <td>${esc(u.role)}${u.dual ? ' <small>(safety + volunteer)</small>' : ''}${u.volunteer ? ` <small>(${u.volunteer.approved ? 'approved' : esc(pretty(u.volunteer.verification || 'pending'))}${u.volunteer.onDuty ? ', on duty' : ''})</small>` : ''}<br><span class="badge ${u.status === 'ACTIVE' ? 'badge-ok' : 'badge-danger'}">${esc(u.status)}</span></td>
           <td>${u.where ? `${esc(u.where.label)} · ${esc(u.where.distanceKm)} km` : esc((u.places || []).join(', ') || '—')}</td>
           <td><button class="btn btn-sm btn-ghost" data-act="adm-reset" data-id="${esc(u.id)}" data-name="${esc(u.displayName)}">Reset password</button></td></tr>`).join('') || `<tr><td colspan="5" class="muted">${res ? 'No users match.' : 'Search to see users.'}</td></tr>`}</tbody></table></div></section>`;
     } else if (tab === 'staff') {
@@ -1339,6 +1354,33 @@ function updateLive() {
 // ------------------------------------------------------------------ actions
 const actions = {
   'retry-now'() { offlineDelay = 5000; render(); },
+  async 'switch-mode'(el) {
+    const to = el.dataset.to;
+    try { await st.api.req('POST', '/me/mode', { mode: to }); } catch (e) { return showErr(e); }
+    st.me = { ...st.me, role: to }; store.set('meCache', st.me); st.nativeMode = null;
+    if (native.available()) { await syncNative(); if (to === 'volunteer' && !prefs.get().armed) native.stopSafety(); }
+    if (to === 'user') {
+      toast('You are in Safety mode. You will not get volunteer alerts until you switch back.', 'ok', 6000);
+      if (prefs.get().shake) shake.enable(() => startCountdown('shake'));
+      return go('#/home');
+    }
+    toast('You are in Volunteer mode. Your own SOS still works: tap 🆘 My SOS, shake, or use the power button.', 'ok', 7000);
+    go('#/volunteer');
+    try { const prof = await st.api.volunteerProfile(); if (prof.approved && !prof.available) await actions['vol-avail']({ dataset: { on: '1' } }); } catch {}
+  },
+  'my-sos'() { startCountdown('button'); },
+  async 'add-role'(el) {
+    const as = el.dataset.as;
+    const f = await modal({ title: as === 'volunteer' ? 'Also join as a volunteer' : 'Also use the safety features', body: as === 'volunteer'
+      ? '<p>You keep your SOS and all your safety features, with the same email, number and login. You get a second, volunteer profile: complete the training, then a verification video call with your Aadhaar.</p><p class="small muted">A switch at the top lets you move between Safety mode and Volunteer mode. You only get volunteer alerts in Volunteer mode, and your own SOS works in both.</p>'
+      : '<p>Get your own SOS, Track my travel, Safe Wait and Buddy, with the same login. Add your emergency contacts in Safety mode.</p><p class="small muted">A switch at the top lets you move between Volunteer mode and Safety mode. Your volunteer verification and badges stay as they are.</p>',
+      actions: [{ id: 'ok', label: 'Add it', kind: 'primary' }, { id: 'no', label: t('cancel') }] });
+    if (f.id !== 'ok') return;
+    try { await st.api.req('POST', '/me/roles', { as }); } catch (e) { return showErr(e); }
+    st.me = { ...st.me, dual: true }; store.set('meCache', st.me); syncNative();
+    toast(as === 'volunteer' ? 'Added. Switch to Volunteer mode at the top to start your training.' : 'Added. Switch to Safety mode at the top and add your emergency contacts.', 'ok', 7000);
+    render();
+  },
   async logout() {
     // Sign out on this device at once; the server session is ended in the background.
     st.me = null; store.set('meCache', null); geo.stop();
@@ -1743,7 +1785,7 @@ function afterLogin() {
   if (st.me?.mustChangePassword) return go('#/change-password'); // the rest runs once she has chosen her own password
   const p = prefs.get();
   if (['user', 'volunteer'].includes(st.me.role)) { pullContacts().then(() => st.me?.role === 'user' && P.pullPlaces()).then(syncNative); registerAppPush(); }
-  if (st.me.role === 'user') {
+  if (st.me.role === 'user' || st.me.dual) {
     if (p.shake) shake.enable(() => startCountdown('shake'));
     if (p.voice && !native.available()) voice.start(() => startCountdown('voice'));
     geo.permission().then((s) => { if (s === 'granted') geo.start(); });

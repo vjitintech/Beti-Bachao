@@ -1,8 +1,8 @@
 // Country-code picker for phone number fields. Every phone input in the app is a pair:
 // <select name="X_cc"> (country + dial code) and <input name="X"> (the number as typed).
 // readPhone() joins them into +E.164 so SMS gateways and the native SMS sender get one format.
-import { DIAL, dialInfo, flag, toE164, phoneProblem, splitE164, countryName } from '../core/dial.js?v=my1v4z1j';
-import { esc } from './ui.js?v=my1v4z1j';
+import { DIAL, dialInfo, flag, toE164, phoneProblem, splitE164, countryName } from '../core/dial.js?v=my2sz0gl';
+import { esc } from './ui.js?v=my2sz0gl';
 
 let fallback = null;
 // Best guess for a new user: chosen country > device locale region > India.

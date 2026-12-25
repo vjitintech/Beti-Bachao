@@ -774,3 +774,17 @@ button.badge { border: 0; cursor: pointer; }
 .consent-bar p { margin: 0 0 10px; font-size: .95rem; }
 .consent-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .consent-actions .btn { flex: 1 1 120px; }
+
+/* One account, two modes: which mode she is in, and her own SOS in Volunteer mode */
+.mode-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 8px 14px; font-size: .95rem; border-bottom: 1px solid var(--line); }
+.mode-bar.mode-safe { background: #fde8ee; color: #6b0f26; }
+.mode-bar.mode-vol { background: #e3f4ef; color: #0b4a3f; }
+.mode-bar .mode-switch { background: #fff; border: 1px solid currentColor; color: inherit; min-height: 40px; }
+.my-sos { position: fixed; right: 14px; bottom: calc(78px + env(safe-area-inset-bottom)); z-index: 25; width: 68px; height: 68px; border-radius: 50%; border: 3px solid #fff; background: var(--sos); color: #fff; font-size: 1.5rem; line-height: 1; box-shadow: 0 6px 18px rgba(0,0,0,.3); display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; }
+.my-sos span { font-size: .62rem; font-weight: 700; margin-top: 2px; }
+.my-sos:focus-visible { outline: 3px solid #000; outline-offset: 3px; }
+@media (prefers-color-scheme: dark) {
+  .mode-bar.mode-safe { background: #3a0f1c; color: #ffd6df; }
+  .mode-bar.mode-vol { background: #0d3029; color: #c8f1e6; }
+  .mode-bar .mode-switch { background: transparent; }
+}
